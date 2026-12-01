@@ -1,226 +1,81 @@
-# Terraform Provider for VMware Security Services Platform (SSP)
+# Terraform Provider for VMware Security Services Platform
 
-This is the official Terraform provider for the **VMware Security Services Platform (SSP)** runtime cluster
-(`terraform-provider-ssp`).
+[![Latest Release](https://img.shields.io/github/v/tag/vmware/terraform-provider-ssp?label=latest%20release&style=for-the-badge)](https://github.com/vmware/terraform-provider-ssp/releases/latest)
 
-It provides Day-2 Infrastructure-as-Code (IaC) automation for a **deployed** SSP cluster (`provider "ssp"`):
+The Terraform Provider for VMware Security Services Platform (SSP) is a plugin for Terraform that manages a deployed SSP cluster, including site onboarding, security feature activation, backup and restore, telemetry, and in-place upgrades.
 
-1. **Site Onboarding**: Onboarding, reconnecting, or offboarding NSX Manager / Avi sites (`ssp_site`).
-2. **Vertical Security Activation**: Activating modular vDefend security verticals (`ssp_feature`: Security
-   Intelligence, NDR, Malware Prevention, Cloud Connector, AI Assist, Rule Analysis), Cloud Connector region
-   selection (`ssp_cloud_connector_config`), and NDR data-sharing (`ssp_ndr_config`).
-3. **Cluster Operations**: Telemetry/CEIP (`ssp_telemetry_config`), runtime cluster backups/restores
-   (`ssp_backup_config`, `ssp_backup`, `ssp_restore`), and in-place cluster upgrades (`ssp_upgrade`).
+For Day-0 and Day-1 workflows on the Security Services Platform Installer appliance, see the companion [Terraform Provider for VMware SSPI][provider-sspi].
 
-For Day-0/Day-1 SSPI appliance workflows (vCenter provider registration, package management, cluster
-provisioning and scaling, LDAP/local user management), see the companion
-[`terraform-provider-sspi`](https://github.com/vmware/terraform-provider-sspi) provider — the two are
-designed to be used together within the same root module via `depends_on`. See the
-[FSDD](FSDD.md) for the full architecture and the cross-provider dependency model.
+Learn more:
 
----
+* Read the provider [documentation][provider-documentation].
+
+* Join the community [discussions][provider-discussions].
 
 ## Requirements
 
-| Dependency | Version |
-| --- | --- |
-| [Terraform](https://developer.hashicorp.com/terraform/downloads) | ≥ 1.5 |
-| [Go](https://go.dev/dl/) | 1.26.11 (only for building from source) |
-| SSP Platform | 5.2, accessible over HTTPS (`port 443`), admin credentials available |
+- [Terraform 1.5+][terraform-install]
 
----
+  For general information about Terraform, visit [HashiCorp Developer][terraform-install] and [the project][terraform-github] on GitHub.
 
-## Installation
+- [Go 1.26.11][golang-install]
 
-Add the provider to your `required_providers` block:
+  Required, if building the provider.
 
-```hcl
-terraform {
-  required_providers {
-    ssp = {
-      source  = "registry.terraform.io/vmware/ssp"
-      version = "1.0.0"
-    }
-  }
-  required_version = ">= 1.5"
-}
-```
+- VMware Security Services Platform 5.2
 
-Then run:
+  The provider supports versions in accordance with the [Broadcom Product Lifecycle][product-lifecycle].
 
-```shell
-terraform init
-```
+## Using the Provider
 
----
+The Terraform Provider for VMware Security Services Platform is a Partner tier provider.
 
-## Authentication & Provider Configuration
+Partner tier providers are owned and maintained by a partner in the HashiCorp Technology Partner Program. HashiCorp verifies the authenticity of the publisher and the provider is listed on the [Terraform Registry][terraform-registry] with a Partner tier label.
+
+To use a released version of the Terraform provider in your environment, run `terraform init` and Terraform will automatically install the provider from the Terraform Registry.
+
+Unless you are contributing to the provider or require a pre-release bugfix or feature, use a released version of the provider.
+
+Documentation about the provider configuration, resources, and data sources can be found on the [Terraform Registry][provider-documentation].
+
+Examples for the provider can be found in the [examples][provider-example] directory.
+
+## Upgrading the Provider
+
+The provider does not upgrade automatically. After each new release, you can run the following command to upgrade the provider:
 
 ```shell
-export SSP_HOST="https://ssp-cluster.corp.local"
-export SSP_USERNAME="admin"
-export SSP_PASSWORD="your-ssp-password"
+terraform init -upgrade
 ```
 
-```hcl
-provider "ssp" {
-  host     = "https://ssp-cluster.corp.local" # env: SSP_HOST
-  username = "admin"                          # env: SSP_USERNAME
-  password = var.ssp_password                 # env: SSP_PASSWORD
-  insecure = true                             # set true to skip TLS verification (labs)
-}
-```
+## Contributing
 
-**Required role:** the configured account must hold the `enterprise_admin` role. Nearly every
-write operation (create/update/delete on any `ssp_*` resource) requires `enterprise_admin`, alone
-or paired with `auditor`; an `auditor`-only or `security_op`-only account can read via the
-`data.ssp_*` data sources but will fail with an HTTP 403 on the first resource write.
+The Terraform Provider for VMware Security Services Platform is the work of many contributors and the project team appreciates your help!
 
----
+If you discover a bug or would like to suggest an enhancement, submit [an issue][provider-issues].
 
-## End-to-End HCL Deployment Example
+If you would like to submit a pull request, please read the [contribution guidelines][provider-contributing] to get started. In case of enhancement or feature contribution, we kindly ask you to open an issue to discuss it beforehand.
 
-This example onboards an NSX Manager site, activates vDefend features, and configures backup settings against
-an already-deployed SSP cluster. If the cluster itself still needs to be provisioned, see the companion
-[`terraform-provider-sspi`](https://github.com/vmware/terraform-provider-sspi) provider and add a
-`depends_on` from `ssp_site` to the `sspi_platform` resource:
+## Support
 
-```hcl
-terraform {
-  required_providers {
-    ssp = {
-      source  = "registry.terraform.io/vmware/ssp"
-      version = "1.0.0"
-    }
-  }
-}
+Because this Terraform provider is developed as an open-source project and follows standard GitHub community practices, we encourage customers to submit bug reports and enhancement requests directly in the project's GitHub repository. However, we recognize that some situations may require formal technical support through our Global Support Services (GSS) process. In those cases, please open a case through the Broadcom support portal, referencing the provider, the provider version, and any related GitHub issue(s).
 
-provider "ssp" {
-  host     = "https://ssp-cluster.corp.local"
-  username = "admin"
-  password = var.ssp_password
-  insecure = true
-}
+## License
 
-resource "ssp_site" "nsx_site" {
-  site_name     = "NSX-Manager-Prod"
-  site_type     = "NSX_MANAGER"
-  desired_state = "ONBOARD" # real enum: ONBOARD | OFFBOARD | PREPARE (not "ONBOARDED")
-  force         = false     # honored on both onboard and offboard
+© Broadcom. All Rights Reserved.
+The term "Broadcom" refers to Broadcom Inc. and/or its subsidiaries.
 
-  site_connection_info = {
-    connection_type = "DYNAMIC"
-    hostname        = "nsx01.corp.local"
-    username        = "admin"
-    password        = var.nsx_password
-    certificate     = var.nsx_ca_cert
-  }
-}
+The Terraform Provider for VMware Security Services Platform is available under the [license][provider-license] included in this repository.
 
-resource "ssp_feature" "ndr" {
-  depends_on = [ssp_site.nsx_site]
-  feature    = "NDR"
-}
-
-# ssp_ndr_config exposes a single data-sharing toggle — the real
-# /ssp/lcm/ndr/config API has no syslog/SIEM forwarding fields.
-resource "ssp_ndr_config" "ndr_data_sharing" {
-  data_sharing = true
-}
-
-# ssp_cloud_connector_config selects a Cloud Connector analytics region — the
-# real /ssp/lcm/cloud-connector/config API has no HTTP/web-proxy fields.
-resource "ssp_cloud_connector_config" "cloud_connector" {
-  region = "west.us"
-}
-
-resource "ssp_backup_config" "sftp_target" {
-  server_address  = "backup.corp.local"
-  protocol        = "SFTP"
-  port            = 22
-  username        = "sftpuser"
-  password        = var.sftp_password
-  backup_location = "/backups/ssp-cluster"
-  ssh_public_key  = var.sftp_host_key
-}
-```
-
----
-
-## Resources & Data Sources
-
-| Resource | Description |
-| --- | --- |
-| `ssp_site` | Onboards, reconnects, or offboards NSX Manager / Avi sites (`/ssp/sites`) |
-| `ssp_feature` | Activates or deactivates vDefend security verticals (`/ssp/lcm/features/{feature}`) |
-| `ssp_cloud_connector_config` | Selects Cloud Connector analytics region (`/ssp/lcm/cloud-connector/config`) |
-| `ssp_ndr_config` | Toggles NDR cloud data-sharing (`/ssp/lcm/ndr/config`) |
-| `ssp_malware_prevention_config` | Configures on-premises malware analysis engine (`/ssp/lcm/malware-prevention/config`) |
-| `ssp_telemetry_config` | Configures CEIP and telemetry collection schedule (`/ssp/telemetry/config`) |
-| `ssp_sensor_registration_token` | Creates host sensor registration tokens (`/sensors/registration-tokens`) |
-| `ssp_backup_config` | Configures runtime cluster SFTP backup target (`/ssp/backup/config`) |
-| `ssp_recurring_backup_config` | Configures runtime cluster recurring backup schedule (`/ssp/backup/recurring/config`) |
-| `ssp_backup` | Triggers ad-hoc runtime cluster backup (`/ssp/backup`) |
-| `ssp_restore` | Restores runtime cluster state from backup (`/ssp/restore`) |
-| `ssp_upgrade` | Initiates and tracks in-place cluster system upgrades (`/ssp/upgrade`) |
-| `ssp_readiness` | Checks platform operational readiness (`/ssp/cluster/monitor/platform/status`) |
-
-| Data Source | Description |
-| --- | --- |
-| `data.ssp_platform_status` | Retrieves comprehensive SSP cluster health, node count, and version |
-| `data.ssp_feature_health` | Retrieves cluster feature health status |
-| `data.ssp_sites` | Lists all onboarded sites |
-| `data.ssp_site` | Reads details of an onboarded site |
-| `data.ssp_licenses` | Queries platform product licenses |
-| `data.ssp_sensors` | Queries registered security sensors |
-| `data.ssp_backup_status` | Queries runtime backup job status |
-| `data.ssp_feature` | Queries feature module deployment state |
-| `data.ssp_upgrade_available_versions` | Lists target versions available for upgrade |
-| `data.ssp_upgrade_history` | Lists past upgrade execution records |
-
----
-
-## Development, Testing & Diagnosis
-
-For comprehensive guides on building, installing, running unit and acceptance tests, setting up SSH SOCKS5 proxies, and troubleshooting diagnostic issues, refer to:
-
-- 🛠️ [**Build & Installation Guide**](BUILDING.md): Details on building binaries, local provider installation (`~/.terraform.d/plugins`), and Terraform CLI development overrides (`~/.terraformrc`).
-- 🧪 [**Testing & Diagnosis Guide**](TESTING.md): Instructions for unit tests (`make test-unit`), acceptance tests (`make testacc`), testbed environment variables, SSH SOCKS5 proxy configuration (`socks5h://`), and common troubleshooting scenarios.
-
-### Quick Commands
-
-#### Building from Source
-
-```shell
-make build
-```
-
-#### Running Unit Tests
-
-Unit tests perform in-memory HTTP mocking without requiring live testbeds:
-
-```shell
-make test-unit
-```
-
-#### Running Acceptance Tests
-
-Acceptance tests require credentials to a live SSP cluster. When testing isolated testbeds over an SSH SOCKS5 tunnel (`127.0.0.1:9999`), set `socks5h://` in proxy environment variables to enable remote DNS resolution:
-
-```shell
-# 1. Establish SSH SOCKS5 tunnel to lab jump host
-ssh worker@<jump_host_ip> -D 9999 -N
-
-# 2. Run acceptance tests via proxy
-export TF_ACC=1
-export ALL_PROXY="socks5h://127.0.0.1:9999"
-export HTTPS_PROXY="socks5h://127.0.0.1:9999"
-export HTTP_PROXY="socks5h://127.0.0.1:9999"
-export NO_PROXY="127.0.0.1,localhost,::1"
-
-export SSP_HOST="https://vxlan-vm-111-71.nimbus-tb.nimbus.internal"
-export SSP_USERNAME="admin"
-export SSP_PASSWORD="your-ssp-password"
-
-make testacc
-```
+[golang-install]: https://golang.org/doc/install
+[product-lifecycle]: https://support.broadcom.com/group/ecx/productlifecycle
+[provider-contributing]: CONTRIBUTING.md
+[provider-discussions]: https://github.com/vmware/terraform-provider-ssp/discussions
+[provider-documentation]: https://registry.terraform.io/providers/vmware/ssp/latest/docs
+[provider-example]: examples/provider
+[provider-issues]: https://github.com/vmware/terraform-provider-ssp/issues/new/choose
+[provider-license]: LICENSE.md
+[provider-sspi]: https://github.com/vmware/terraform-provider-sspi
+[terraform-github]: https://github.com/hashicorp/terraform
+[terraform-install]: https://developer.hashicorp.com/terraform/install
+[terraform-registry]: https://registry.terraform.io
