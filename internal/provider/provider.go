@@ -146,6 +146,7 @@ func (p *SspProvider) Resources(ctx context.Context) []func() resource.Resource 
 		NewMalwarePreventionConfigResource,
 		NewCloudConnectorConfigResource,
 		NewNdrConfigResource,
+		NewIntelligenceConfigResource,
 		// Certificate import, Ingress CSR generation, CA bundle import, and support
 		// bundle generation/download are intentionally NOT implemented: none of
 		// apis/ssp_public_apis.yaml exposes a certificate/CSR/CA-bundle import
