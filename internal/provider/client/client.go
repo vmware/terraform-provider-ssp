@@ -1146,7 +1146,7 @@ func (c *Client) WaitForUpgradeComplete(ctx context.Context) (*UpgradeStatus, er
 // ── HTTP primitives ───────────────────────────────────────────────────────────
 
 // do executes an HTTP request with Basic Auth and returns the response body.
-func (c *Client) do(ctx context.Context, method, path string, body interface{}) ([]byte, int, error) {
+func (c *Client) do(ctx context.Context, method, path string, body any) ([]byte, int, error) {
 	var bodyReader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -1187,7 +1187,7 @@ func (c *Client) do(ctx context.Context, method, path string, body interface{}) 
 }
 
 // Get performs a GET request and decodes the JSON response into out.
-func (c *Client) Get(ctx context.Context, path string, out interface{}) (int, error) {
+func (c *Client) Get(ctx context.Context, path string, out any) (int, error) {
 	body, status, err := c.do(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return status, err
@@ -1201,7 +1201,7 @@ func (c *Client) Get(ctx context.Context, path string, out interface{}) (int, er
 }
 
 // Post performs a POST request with a JSON body and decodes the response.
-func (c *Client) Post(ctx context.Context, path string, in, out interface{}) (int, error) {
+func (c *Client) Post(ctx context.Context, path string, in, out any) (int, error) {
 	body, status, err := c.do(ctx, http.MethodPost, path, in)
 	if err != nil {
 		return status, err
@@ -1215,7 +1215,7 @@ func (c *Client) Post(ctx context.Context, path string, in, out interface{}) (in
 }
 
 // Put performs a PUT request with a JSON body and decodes the response.
-func (c *Client) Put(ctx context.Context, path string, in, out interface{}) (int, error) {
+func (c *Client) Put(ctx context.Context, path string, in, out any) (int, error) {
 	body, status, err := c.do(ctx, http.MethodPut, path, in)
 	if err != nil {
 		return status, err
@@ -1235,7 +1235,7 @@ func (c *Client) Delete(ctx context.Context, path string) (int, error) {
 }
 
 // DeleteWithBody performs a DELETE request with a JSON body (used by site offboarding).
-func (c *Client) DeleteWithBody(ctx context.Context, path string, body interface{}) (int, error) {
+func (c *Client) DeleteWithBody(ctx context.Context, path string, body any) (int, error) {
 	_, status, err := c.do(ctx, http.MethodDelete, path, body)
 	return status, err
 }
