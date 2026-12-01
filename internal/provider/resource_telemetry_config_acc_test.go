@@ -6,6 +6,7 @@ package provider_test
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -67,13 +68,14 @@ resource "ssp_telemetry_config" "test" {
 }
 
 func testAccTelemetrySchedule(frequency string, attrs map[string]string) string {
-	body := fmt.Sprintf("    frequency_type = %q\n", frequency)
+	var body strings.Builder
+	fmt.Fprintf(&body, "    frequency_type = %q\n", frequency)
 	for _, k := range []string{"day_of_week", "day_of_month", "hour_of_day", "minutes"} {
 		if v, ok := attrs[k]; ok {
-			body += fmt.Sprintf("    %s = %s\n", k, v)
+			fmt.Fprintf(&body, "    %s = %s\n", k, v)
 		}
 	}
-	return "  telemetry_schedule = {\n" + body + "  }\n"
+	return "  telemetry_schedule = {\n" + body.String() + "  }\n"
 }
 
 func testAccCheckTelemetrySchedule(frequency string, attrs map[string]string) resource.TestCheckFunc {
