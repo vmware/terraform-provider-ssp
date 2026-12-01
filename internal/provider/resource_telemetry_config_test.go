@@ -6,6 +6,7 @@ package provider_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -48,9 +49,7 @@ func newTelemetryMockServer(t *testing.T) (*httptest.Server, *telemetryMockAPI) 
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		resp := map[string]any{"_revision": m.revision}
-		for k, v := range m.body {
-			resp[k] = v
-		}
+		maps.Copy(resp, m.body)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(resp)
 	})
