@@ -39,10 +39,10 @@ func newTestClient(url string) *Client {
 func TestWaitForFeatureDeployment_MultiIteration(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/lcm/features/NDR/status", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		status := "DEPLOYMENT_IN_PROGRESS"
 		if n >= 3 {
 			status = "DEPLOYMENT_SUCCESSFUL"
@@ -60,7 +60,7 @@ func TestWaitForFeatureDeployment_MultiIteration(t *testing.T) {
 	if status.OverallStatus != "DEPLOYMENT_SUCCESSFUL" {
 		t.Fatalf("expected DEPLOYMENT_SUCCESSFUL, got %s", status.OverallStatus)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 poll calls (loop must iterate), got %d", got)
 	}
 }
@@ -70,10 +70,10 @@ func TestWaitForFeatureDeployment_MultiIteration(t *testing.T) {
 func TestWaitForSiteReady_MultiIteration(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/sites/site-1", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		state := "ONBOARDING"
 		if n >= 3 {
 			state = "READY"
@@ -87,7 +87,7 @@ func TestWaitForSiteReady_MultiIteration(t *testing.T) {
 	if err := c.WaitForSiteReady(context.Background(), "site-1"); err != nil {
 		t.Fatalf("unexpected error: %s", err)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 poll calls (loop must iterate), got %d", got)
 	}
 }
@@ -107,11 +107,11 @@ func siteWithReadiness(readiness, connection string) Site {
 func TestWaitForSiteReady_WaitsPastHealthyConnection(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/sites/site-1", func(w http.ResponseWriter, r *http.Request) {
 		readiness := "ONBOARD_IN_PROGRESS"
-		if atomic.AddInt32(&calls, 1) >= 4 {
+		if calls.Add(1) >= 4 {
 			readiness = "READY"
 		}
 		_ = json.NewEncoder(w).Encode(siteWithReadiness(readiness, "HEALTHY"))
@@ -122,7 +122,7 @@ func TestWaitForSiteReady_WaitsPastHealthyConnection(t *testing.T) {
 	if err := newTestClient(srv.URL).WaitForSiteReady(context.Background(), "site-1"); err != nil {
 		t.Fatalf("unexpected error: %s", err)
 	}
-	if got := atomic.LoadInt32(&calls); got < 4 {
+	if got := calls.Load(); got < 4 {
 		t.Fatalf("returned after %d polls, before the site was READY", got)
 	}
 }
@@ -150,11 +150,11 @@ func TestWaitForSiteReady_FailsOnNestedNotReady(t *testing.T) {
 func TestWaitForSiteReady_TransientNotReady(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/sites/site-1", func(w http.ResponseWriter, r *http.Request) {
 		readiness := []string{"NOT_READY", "ONBOARD_IN_PROGRESS", "NOT_READY", "ONBOARD_IN_PROGRESS", "READY"}
-		n := min(int(atomic.AddInt32(&calls, 1)), len(readiness))
+		n := min(int(calls.Add(1)), len(readiness))
 		_ = json.NewEncoder(w).Encode(siteWithReadiness(readiness[n-1], "UNKNOWN"))
 	})
 	srv := httptest.NewServer(mux)
@@ -178,11 +178,11 @@ func sitePrechecks(state string, results ...SitePrecheckRun) Site {
 func TestWaitForSitePrechecks_PassesWhileNotReady(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/sites/site-1", func(w http.ResponseWriter, r *http.Request) {
 		state := "IN_PROGRESS"
-		if atomic.AddInt32(&calls, 1) >= 3 {
+		if calls.Add(1) >= 3 {
 			state = "PASSED"
 		}
 		_ = json.NewEncoder(w).Encode(sitePrechecks(state))
@@ -193,7 +193,7 @@ func TestWaitForSitePrechecks_PassesWhileNotReady(t *testing.T) {
 	if err := newTestClient(srv.URL).WaitForSitePrechecks(context.Background(), "site-1"); err != nil {
 		t.Fatalf("unexpected error: %s", err)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("returned after %d polls, before the prechecks finished", got)
 	}
 }
@@ -241,10 +241,10 @@ func TestWaitForSiteReady_HealthyWithoutReadiness(t *testing.T) {
 func TestWaitForBackupComplete_MultiIteration(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/backup/status/backup-1", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		status := "IN_PROGRESS"
 		if n >= 3 {
 			status = "SUCCESS"
@@ -262,7 +262,7 @@ func TestWaitForBackupComplete_MultiIteration(t *testing.T) {
 	if status.Status != "SUCCESS" {
 		t.Fatalf("expected SUCCESS, got %s", status.Status)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 poll calls (loop must iterate), got %d", got)
 	}
 }
@@ -290,10 +290,10 @@ func TestWaitForBackupComplete_Failure(t *testing.T) {
 func TestWaitForRestoreComplete_MultiIteration(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/restore/status/restore-1", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		status := "IN_PROGRESS"
 		if n >= 3 {
 			status = "SUCCESS"
@@ -311,7 +311,7 @@ func TestWaitForRestoreComplete_MultiIteration(t *testing.T) {
 	if status.Status != "SUCCESS" {
 		t.Fatalf("expected SUCCESS, got %s", status.Status)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 poll calls (loop must iterate), got %d", got)
 	}
 }
@@ -321,10 +321,10 @@ func TestWaitForRestoreComplete_MultiIteration(t *testing.T) {
 func TestWaitForUpgradeStatus_MultiIteration(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/upgrade/status", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		status := "IN_PROGRESS"
 		if n >= 3 {
 			status = "SUCCESS"
@@ -342,7 +342,7 @@ func TestWaitForUpgradeStatus_MultiIteration(t *testing.T) {
 	if status.OverallStatus != "SUCCESS" {
 		t.Fatalf("expected SUCCESS, got %s", status.OverallStatus)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 poll calls (loop must iterate), got %d", got)
 	}
 }
@@ -383,10 +383,10 @@ func withFastAPIReadyPolling(t *testing.T) {
 func TestWaitForSSPAPIReady_MultiIteration(t *testing.T) {
 	withFastAPIReadyPolling(t)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/cluster/monitor/platform/status", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		if n < 3 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -400,7 +400,7 @@ func TestWaitForSSPAPIReady_MultiIteration(t *testing.T) {
 	if err := c.WaitForSSPAPIReady(context.Background(), time.Second); err != nil {
 		t.Fatalf("unexpected error: %s", err)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 poll calls (loop must iterate), got %d", got)
 	}
 }
@@ -447,10 +447,10 @@ func TestWaitForSSPAPIReady_TimeoutReportsLastError(t *testing.T) {
 func TestWaitForSSPAPIReady_UnauthorizedFailsFast(t *testing.T) {
 	withFastAPIReadyPolling(t)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/cluster/monitor/platform/status", func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&calls, 1)
+		calls.Add(1)
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = w.Write([]byte(`{"error_code":401,"error_message":"Unauthorized Access"}`))
 	})
@@ -461,7 +461,7 @@ func TestWaitForSSPAPIReady_UnauthorizedFailsFast(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Unauthorized Access") {
 		t.Fatalf("expected credentials error with API message, got %v", err)
 	}
-	if got := atomic.LoadInt32(&calls); got != 1 {
+	if got := calls.Load(); got != 1 {
 		t.Fatalf("expected exactly 1 call, got %d", got)
 	}
 }
@@ -480,10 +480,10 @@ func TestWaitForSSPAPIReady_InvalidHost(t *testing.T) {
 func TestWaitForFeaturePrechecks_MultiIteration(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/lcm/features/NDR/status", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		status := "IN_PROGRESS"
 		if n >= 3 {
 			status = "SUCCESS"
@@ -504,7 +504,7 @@ func TestWaitForFeaturePrechecks_MultiIteration(t *testing.T) {
 	if status.PrecheckResults.OverallStatus != "SUCCESS" {
 		t.Fatalf("expected SUCCESS, got %s", status.PrecheckResults.OverallStatus)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 poll calls (loop must iterate), got %d", got)
 	}
 }
@@ -514,10 +514,10 @@ func TestWaitForFeaturePrechecks_MultiIteration(t *testing.T) {
 func TestWaitForSiteDeleted_MultiIteration(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/sites/site-1", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		if n < 3 {
 			_ = json.NewEncoder(w).Encode(Site{ID: "site-1", CurrentState: "OFFBOARDING"})
 			return
@@ -531,7 +531,7 @@ func TestWaitForSiteDeleted_MultiIteration(t *testing.T) {
 	if err := c.WaitForSiteDeleted(context.Background(), "site-1", 0); err != nil {
 		t.Fatalf("unexpected error: %s", err)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 poll calls (loop must iterate), got %d", got)
 	}
 }
@@ -609,10 +609,10 @@ func preChecksBody(overall string, lastRun int64) UpgradeStatus {
 func TestWaitForUpgradePrechecks_WaitsPastNotStarted(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/upgrade/status", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		body := preChecksBody("IN_PROGRESS", 0)
 		if n >= 3 {
 			body = preChecksBody("SUCCESS", 100)
@@ -629,7 +629,7 @@ func TestWaitForUpgradePrechecks_WaitsPastNotStarted(t *testing.T) {
 	if status.PreChecksStatus == nil || status.PreChecksStatus.OverallStatus != "SUCCESS" {
 		t.Fatalf("expected pre-checks SUCCESS, got %+v", status.PreChecksStatus)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 polls, got %d", got)
 	}
 }
@@ -641,10 +641,10 @@ func TestWaitForUpgradePrechecks_WaitsPastNotStarted(t *testing.T) {
 func TestWaitForUpgradePrechecks_IgnoresPreviousRun(t *testing.T) {
 	withFastPolling(t, time.Second)
 
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/upgrade/status", func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&calls, 1)
+		n := calls.Add(1)
 		body := preChecksBody("SUCCESS", 100) // previous run, unchanged
 		if n >= 3 {
 			body = preChecksBody("FAILED", 200) // the new run
@@ -661,7 +661,7 @@ func TestWaitForUpgradePrechecks_IgnoresPreviousRun(t *testing.T) {
 	if status.PreChecksStatus.OverallStatus != "FAILED" {
 		t.Fatalf("expected the new run's FAILED, got the previous run's %s", status.PreChecksStatus.OverallStatus)
 	}
-	if got := atomic.LoadInt32(&calls); got < 3 {
+	if got := calls.Load(); got < 3 {
 		t.Fatalf("expected at least 3 polls, got %d", got)
 	}
 }
@@ -699,10 +699,10 @@ func TestWaitForFeatureAction_IgnoresStaleStatus(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.action, func(t *testing.T) {
 			withFastPolling(t, time.Second)
-			var calls int32
+			var calls atomic.Int32
 			mux := http.NewServeMux()
 			mux.HandleFunc("GET /ssp/lcm/features/UPGRADE_COORDINATOR/status", func(w http.ResponseWriter, r *http.Request) {
-				i := int(atomic.AddInt32(&calls, 1)) - 1
+				i := int(calls.Add(1)) - 1
 				if i >= len(tc.seq) {
 					i = len(tc.seq) - 1
 				}
@@ -718,7 +718,7 @@ func TestWaitForFeatureAction_IgnoresStaleStatus(t *testing.T) {
 			if st.OverallStatus != tc.want {
 				t.Fatalf("got %s, want %s", st.OverallStatus, tc.want)
 			}
-			if got := atomic.LoadInt32(&calls); got != int32(len(tc.seq)) {
+			if got := calls.Load(); got != int32(len(tc.seq)) {
 				t.Fatalf("expected %d polls, got %d", len(tc.seq), got)
 			}
 		})
@@ -757,10 +757,10 @@ func TestWaitForFeatureAction_UndeployCompletedWithStalePrecheckStatus(t *testin
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			withFastPolling(t, time.Second)
-			var calls int32
+			var calls atomic.Int32
 			mux := http.NewServeMux()
 			mux.HandleFunc("GET /ssp/lcm/features/INTELLIGENCE/status", func(w http.ResponseWriter, r *http.Request) {
-				i := int(atomic.AddInt32(&calls, 1)) - 1
+				i := int(calls.Add(1)) - 1
 				if i >= len(tc.seq) {
 					i = len(tc.seq) - 1
 				}
@@ -772,7 +772,7 @@ func TestWaitForFeatureAction_UndeployCompletedWithStalePrecheckStatus(t *testin
 			if _, err := newTestClient(srv.URL).WaitForFeatureAction(context.Background(), "INTELLIGENCE", tc.action); err != nil {
 				t.Fatalf("unexpected error: %s", err)
 			}
-			if got := atomic.LoadInt32(&calls); got != tc.wantPoll {
+			if got := calls.Load(); got != tc.wantPoll {
 				t.Fatalf("expected %d polls, got %d", tc.wantPoll, got)
 			}
 		})
@@ -790,10 +790,10 @@ func TestWaitForFeatureAction_UndeployCompletedWithStalePrecheckStatus(t *testin
 // retried until the coordinator answers, and other errors are not.
 func TestWaitForUpgradeAPI_WaitsForGateway(t *testing.T) {
 	withFastPolling(t, time.Second)
-	var calls int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/upgrade/status", func(w http.ResponseWriter, r *http.Request) {
-		switch atomic.AddInt32(&calls, 1) {
+		switch calls.Add(1) {
 		case 1:
 			http.Error(w, `{"error_code":102}`, http.StatusNotFound)
 		case 2:
@@ -807,7 +807,7 @@ func TestWaitForUpgradeAPI_WaitsForGateway(t *testing.T) {
 	if err := newTestClient(srv.URL).WaitForUpgradeAPI(context.Background()); err != nil {
 		t.Fatalf("unexpected error: %s", err)
 	}
-	if got := atomic.LoadInt32(&calls); got != 3 {
+	if got := calls.Load(); got != 3 {
 		t.Fatalf("expected 3 calls, got %d", got)
 	}
 

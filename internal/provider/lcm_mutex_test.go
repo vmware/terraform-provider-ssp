@@ -21,23 +21,23 @@ import (
 // ssp_malware_prevention_config all rely on (FSDD §9's mutex-serialization
 // design).
 func TestLcmMuSerializesConcurrentLCMActions(t *testing.T) {
-	var concurrent int32
-	var maxConcurrent int32
+	var concurrent atomic.Int32
+	var maxConcurrent atomic.Int32
 	var wg sync.WaitGroup
 
 	criticalSection := func() {
 		lcmMu.Lock()
 		defer lcmMu.Unlock()
 
-		n := atomic.AddInt32(&concurrent, 1)
+		n := concurrent.Add(1)
 		for {
-			max := atomic.LoadInt32(&maxConcurrent)
-			if n <= max || atomic.CompareAndSwapInt32(&maxConcurrent, max, n) {
+			max := maxConcurrent.Load()
+			if n <= max || maxConcurrent.CompareAndSwap(max, n) {
 				break
 			}
 		}
 		time.Sleep(20 * time.Millisecond)
-		atomic.AddInt32(&concurrent, -1)
+		concurrent.Add(-1)
 	}
 
 	const goroutines = 5
@@ -50,7 +50,7 @@ func TestLcmMuSerializesConcurrentLCMActions(t *testing.T) {
 	}
 	wg.Wait()
 
-	if got := atomic.LoadInt32(&maxConcurrent); got != 1 {
+	if got := maxConcurrent.Load(); got != 1 {
 		t.Fatalf("expected lcmMu to serialize all critical sections (max concurrent = 1), observed max concurrent = %d", got)
 	}
 }
