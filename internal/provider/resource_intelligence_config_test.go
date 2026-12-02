@@ -24,8 +24,6 @@ resource "ssp_intelligence_config" "test" {` + attr + `}
 `
 }
 
-func boolRef(b bool) *bool { return &b }
-
 // Omitted enable_advanced_features applies the default false; true and false are in-place updates.
 func TestUnitIntelligenceConfigResource_Lifecycle(t *testing.T) {
 	srv := newLcmConfigMock(t, "intelligence", map[string]any{"enable_advanced_features": false})
@@ -45,15 +43,15 @@ func TestUnitIntelligenceConfigResource_Lifecycle(t *testing.T) {
 			},
 			{Config: testUnitIntelligenceConfig(srv.URL, nil), PlanOnly: true},
 			{
-				Config: testUnitIntelligenceConfig(srv.URL, boolRef(true)),
+				Config: testUnitIntelligenceConfig(srv.URL, new(true)),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(testUnitIntelligenceName, plancheck.ResourceActionUpdate)},
 				},
 				Check: resource.TestCheckResourceAttr(testUnitIntelligenceName, "enable_advanced_features", "true"),
 			},
-			{Config: testUnitIntelligenceConfig(srv.URL, boolRef(true)), PlanOnly: true},
+			{Config: testUnitIntelligenceConfig(srv.URL, new(true)), PlanOnly: true},
 			{
-				Config: testUnitIntelligenceConfig(srv.URL, boolRef(false)),
+				Config: testUnitIntelligenceConfig(srv.URL, new(false)),
 				Check:  resource.TestCheckResourceAttr(testUnitIntelligenceName, "enable_advanced_features", "false"),
 			},
 			{
@@ -74,10 +72,10 @@ func TestUnitIntelligenceConfigResource_StaleRevision(t *testing.T) {
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
-			{Config: testUnitIntelligenceConfig(srv.URL, boolRef(false))},
+			{Config: testUnitIntelligenceConfig(srv.URL, new(false))},
 			{
 				PreConfig: srv.bumpRevision,
-				Config:    testUnitIntelligenceConfig(srv.URL, boolRef(true)),
+				Config:    testUnitIntelligenceConfig(srv.URL, new(true)),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(testUnitIntelligenceName, "enable_advanced_features", "true"),
 					func(*terraform.State) error {
