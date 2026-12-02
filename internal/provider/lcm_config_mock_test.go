@@ -5,6 +5,7 @@ package provider_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -34,9 +35,7 @@ func newLcmConfigMock(t *testing.T, feature string, initial map[string]any) *lcm
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		resp := map[string]any{"_revision": m.revision}
-		for k, v := range m.body {
-			resp[k] = v
-		}
+		maps.Copy(resp, m.body)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(resp)
 	})
