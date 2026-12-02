@@ -81,10 +81,10 @@ func testAccBackupAltLocation() string {
 	return "/tmp"
 }
 
-// TestAccBackupConfigResource covers create, in-place updates of the location and
+// testAccBackupConfigResource covers create, in-place updates of the location and
 // the passphrase, a return to the baseline, and an import. The platform is left
 // on the baseline from the environment.
-func TestAccBackupConfigResource(t *testing.T) {
+func testAccBackupConfigResource(t *testing.T) {
 	base := testAccBackupSettings(t)
 	moved := base
 	moved.Location = testAccBackupAltLocation()
@@ -122,7 +122,7 @@ func TestAccBackupConfigResource(t *testing.T) {
 }
 
 // Values the provider can check itself are rejected at plan time.
-func TestAccBackupConfigResource_PlanTimeValidation(t *testing.T) {
+func testAccBackupConfigResource_PlanTimeValidation(t *testing.T) {
 	base := testAccBackupSettings(t)
 	with := func(f func(*testAccBackupFields)) string {
 		c := base
@@ -152,7 +152,7 @@ func TestAccBackupConfigResource_PlanTimeValidation(t *testing.T) {
 
 // Everything else is checked by the platform: the error reaches the user and the
 // configuration on the platform is not changed. Each step fails on apply.
-func TestAccBackupConfigResource_Rejected(t *testing.T) {
+func testAccBackupConfigResource_Rejected(t *testing.T) {
 	base := testAccBackupSettings(t)
 
 	cases := []struct {
@@ -185,7 +185,7 @@ func TestAccBackupConfigResource_Rejected(t *testing.T) {
 }
 
 // A change made on the platform is shown as a diff and put back by an apply.
-func TestAccBackupConfigResource_Drift(t *testing.T) {
+func testAccBackupConfigResource_Drift(t *testing.T) {
 	base := testAccBackupSettings(t)
 	port, err := strconv.Atoi(base.Port)
 	if err != nil {

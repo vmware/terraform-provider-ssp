@@ -5,11 +5,14 @@ package provider_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -19,14 +22,25 @@ import (
 
 const testAccSiteName = "ssp_site.test"
 
-// testAccFindNSXSite returns the onboarded site that belongs to NSX_HOST, or nil.
-func testAccFindNSXSite(t *testing.T) map[string]any {
-	t.Helper()
-
+// testAccLookupNSXSite returns the onboarded site that belongs to NSX_HOST, or
+// nil. It needs no *testing.T, so TestMain can use it before any test runs.
+func testAccLookupNSXSite() (map[string]any, error) {
 	host := os.Getenv("NSX_HOST")
-	sites, _ := testAccAPIGet(t, "/ssp/sites")["sites"].([]any)
-	for _, raw := range sites {
-		site, _ := raw.(map[string]any)
+
+	status, body, err := testAccDoAPI(http.MethodGet, "/ssp/sites", nil)
+	if err != nil {
+		return nil, fmt.Errorf("GET /ssp/sites: %w", err)
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("GET /ssp/sites: HTTP %d: %s", status, body)
+	}
+	var out struct {
+		Sites []map[string]any `json:"sites"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, fmt.Errorf("decode GET /ssp/sites: %w: %s", err, body)
+	}
+	for _, site := range out.Sites {
 		info, _ := site["site_connection_info"].(map[string]any)
 		ips, _ := site["cluster_manager_ips"].([]any)
 		found := fmt.Sprint(info["hostname"]) == host
@@ -34,10 +48,48 @@ func testAccFindNSXSite(t *testing.T) map[string]any {
 			found = found || fmt.Sprint(ip) == host
 		}
 		if found {
-			return site
+			return site, nil
 		}
 	}
-	return nil
+	return nil, nil
+}
+
+// testAccFindNSXSite returns the onboarded site that belongs to NSX_HOST, or nil.
+func testAccFindNSXSite(t *testing.T) map[string]any {
+	t.Helper()
+
+	site, err := testAccLookupNSXSite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return site
+}
+
+// testAccEnsureNSXSite onboards NSX_HOST when it is not onboarded, then waits for
+// the backup the platform starts after onboarding. Much of the suite assumes an
+// onboarded site: the site data sources, the sensor registration tokens, feature
+// pre-checks, and backups that must contain at least one entity. A freshly
+// installed SSP has none, and the site tests offboard a manager they onboarded
+// themselves, so the suite cannot count on one existing. It does nothing when
+// NSX_HOST is not set.
+func testAccEnsureNSXSite() error {
+	if os.Getenv("NSX_HOST") == "" {
+		return nil
+	}
+
+	site, err := testAccLookupNSXSite()
+	if err != nil {
+		return err
+	}
+	if site == nil {
+		name := testAccSiteDisplayName()
+		log.Printf("acceptance prerequisite: NSX Manager %s is not onboarded; onboarding it as %q", os.Getenv("NSX_HOST"), name)
+		if err := testAccOnboardSite(name); err != nil {
+			return err
+		}
+	}
+	log.Printf("acceptance prerequisite: waiting up to 15m for any backup in progress to finish")
+	return testAccWaitBackupIdle(15 * time.Minute)
 }
 
 // testAccOffboardSite offboards a site through the provider's client and waits
@@ -161,7 +213,7 @@ func testAccSiteDisplayName() string {
 	return "tf-acc-test-nsx-site"
 }
 
-// TestAccSiteResource onboards a real NSX Manager and checks that Create waits
+// testAccSiteResource onboards a real NSX Manager and checks that Create waits
 // until the site is READY, that the platform's own limits on updating a site are
 // reported, that an import round-trips, and (through CheckDestroy) that destroy
 // really offboards it. It needs the NSX_* variables (see testAccNSXSitePreCheck).
@@ -171,7 +223,7 @@ func testAccSiteDisplayName() string {
 // offboards it first, runs, and onboards it again under its original name.
 // Destroy also needs every feature to be removed first, or the platform refuses
 // to offboard.
-func TestAccSiteResource(t *testing.T) {
+func testAccSiteResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			testAccNSXSitePreCheck(t)
@@ -231,7 +283,7 @@ func TestAccSiteResource(t *testing.T) {
 }
 
 // Plan-time checks, which need no NSX Manager.
-func TestAccSiteResource_InvalidArguments(t *testing.T) {
+func testAccSiteResource_InvalidArguments(t *testing.T) {
 	conn := `
   site_connection_info = {
     connection_type = "DYNAMIC"
@@ -288,7 +340,7 @@ resource "ssp_site" "test" {
 
 // A certificate the platform cannot parse is rejected, and no site is created. It
 // is opt-in because it sends an onboarding request for the real NSX Manager.
-func TestAccSiteResource_InvalidCertificate(t *testing.T) {
+func testAccSiteResource_InvalidCertificate(t *testing.T) {
 	testAccRequireOptIn(t, "SSP_ACC_ALLOW_SITE_ONBOARD", "it sends an onboarding request for the NSX Manager")
 
 	resource.Test(t, resource.TestCase{
@@ -311,7 +363,7 @@ func TestAccSiteResource_InvalidCertificate(t *testing.T) {
 // onboards the site, so it never becomes READY. Create must finish on the
 // prechecks instead of waiting for READY. It is opt-in because it registers the
 // NSX Manager with the platform.
-func TestAccSiteResource_Prepare(t *testing.T) {
+func testAccSiteResource_Prepare(t *testing.T) {
 	testAccRequireOptIn(t, "SSP_ACC_ALLOW_SITE_ONBOARD", "it runs the onboarding prechecks for the NSX Manager")
 
 	resource.Test(t, resource.TestCase{
@@ -366,7 +418,7 @@ func testAccCheckSSPResourceDestroyed(s *terraform.State, resourceType, pathPref
 	return nil
 }
 
-func TestAccSiteDataSource(t *testing.T) {
+func testAccSiteDataSource(t *testing.T) {
 	resourceName := "data.ssp_sites.test"
 
 	resource.Test(t, resource.TestCase{

@@ -169,16 +169,54 @@ func testAccCheckAttrEqualsAPI(t *testing.T, name, attr string, get func() strin
 func testAccWaitNoBackupInProgress(t *testing.T) {
 	t.Helper()
 
-	deadline := time.Now().Add(15 * time.Minute)
+	if err := testAccWaitBackupIdle(15 * time.Minute); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// testAccWaitBackupIdle is testAccWaitNoBackupInProgress without a *testing.T.
+func testAccWaitBackupIdle(timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
 	for {
-		status, body := testAccAPIRequest(t, http.MethodGet, "/ssp/backup/status?page_size=3", nil)
+		status, body, err := testAccDoAPI(http.MethodGet, "/ssp/backup/status?page_size=3", nil)
+		if err != nil {
+			return fmt.Errorf("GET /ssp/backup/status: %w", err)
+		}
 		if status != http.StatusOK || !strings.Contains(string(body), `"IN_PROGRESS"`) {
-			return
+			return nil
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("a backup was still in progress after 15 minutes")
+			return fmt.Errorf("a backup was still in progress after %s", timeout)
 		}
 		time.Sleep(15 * time.Second)
+	}
+}
+
+// testAccWorkflowStep is one named step of an ordered acceptance workflow.
+type testAccWorkflowStep struct {
+	name string
+	run  func(t *testing.T)
+}
+
+// testAccRunWorkflow runs steps one after another as subtests, in the order
+// given. Go runs top-level tests in file-name order, which is no way to express
+// "the backup server is configured before a backup is taken", so tests that
+// depend on each other's platform state are grouped into one workflow test and
+// ordered here. A single step can still be run, for example
+// -run 'TestAccBackupRestoreWorkflow/Restore'.
+//
+// It skips unless TF_ACC is set, the same switch resource.Test uses, because
+// the guard steps call the platform before any resource.Test would skip.
+func testAccRunWorkflow(t *testing.T, steps []testAccWorkflowStep) {
+	t.Helper()
+
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testAccSSPRuntimePreCheck(t)
+
+	for _, step := range steps {
+		t.Run(step.name, step.run)
 	}
 }
 

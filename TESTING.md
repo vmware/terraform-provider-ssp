@@ -62,7 +62,7 @@ variable, when it is not set, so set all of these for a full run.
 | `SSP_ACC_ALLOW_BACKUP` (default true) | `ssp_backup` takes real backups (they cannot be deleted afterwards) |
 | `SSP_ACC_ALLOW_RESTORE` (default true) | `ssp_restore` restores the whole platform |
 | `SSP_ACC_ALLOW_BAD_CREDENTIALS` (default true) | sends a wrong password (can lock the admin account for some minutes) |
-| `SSP_ACC_TEST_FEATURE` | `ssp_feature` deploy and undeploy (default `INTELLIGENCE`; `TF_ACC` defaults to `1` for these tests) |
+| `SSP_ACC_TEST_FEATURE` | `ssp_feature` deploy and undeploy (default `INTELLIGENCE`) |
 | `SSP_ACC_MALWARE_CLOUD_UNSUPPORTED` (default true) | CLOUD analysis mode is rejected (only on a deployment without cloud connectivity) |
 | `NSX_HOST`, `NSX_USERNAME`, `NSX_PASSWORD`, `NSX_CERTIFICATE`, `NSX_SITE_NAME` | `ssp_site` (an NSX Manager that is not onboarded yet) |
 | `SSP_ACC_ALLOW_SITE_ONBOARD` (default true) | sends onboarding requests for that NSX Manager |
@@ -91,6 +91,33 @@ To run a specific test suite or test case, pass the `TESTARGS` variable:
 ```shell
 make testacc TESTARGS="-run=TestAccSiteDataSource"
 ```
+
+#### Workflow tests
+
+Tests that depend on each other's platform state run as one ordered workflow test, with each former test as a
+subtest. Go runs top-level tests in file-name order, which cannot express "configure the backup server before
+taking a backup", so the order lives in the workflow instead:
+
+| Workflow | Order of steps | Why |
+| --- | --- | --- |
+| `TestAccBackupRestoreWorkflow` | `BackupConfig*`, `RecurringBackupConfig*`, `Backup*`, `Restore*` | Backups and restores need the SFTP backup server from the first step. While a backup or restore runs the platform refuses other config writes, so each step waits for it to finish; restore runs last because it degrades the platform. |
+| `TestAccSiteFeatureWorkflow` | `Site*`, `SiteDataSource`, `SiteOnboarded`, `Feature*` | The platform refuses to offboard a site while a feature is deployed, and a feature deploy needs the NSX Manager onboarded. The site tests offboard a manager they onboarded themselves, so `SiteOnboarded` onboards it again if needed. Onboarding starts an automatic backup, so the workflow ends by waiting for it. |
+
+**Onboarded NSX Manager prerequisite.** Much of the suite needs an onboarded site: the site data sources, the
+sensor registration tokens, feature pre-checks, and backups that must contain at least one entity. When `TF_ACC` and
+`NSX_HOST` are set, the test binary's `TestMain` onboards `NSX_HOST` (as `NSX_SITE_NAME`) before any test runs if it is
+not onboarded yet, and waits for the automatic backup that follows. That makes a freshly installed SSP work. If
+`NSX_HOST` is unset it does nothing, and the tests that need a site fail with their own message.
+
+Run one step with `/` and the step name:
+
+```shell
+make testacc TESTARGS="-run=TestAccBackupRestoreWorkflow/Restore"
+make testacc TESTARGS="-run=TestAccSiteFeatureWorkflow/Feature"
+```
+
+A step that needs an earlier one (for example `Backup` needs the backup server) still needs that state on the
+platform when run alone. All other acceptance tests are independent and keep their own top-level names.
 
 To run a single test case directly with `go test`:
 

@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// TestAccFeatureResource exercises ssp_feature's Create (RUN_PRECHECK then
+// testAccFeatureResource exercises ssp_feature's Create (RUN_PRECHECK then
 // DEPLOY) and Read against a real SSP cluster, plus a real CheckDestroy
 // verifying the feature actually reaches NOT_DEPLOYED after Terraform's
 // automatic end-of-test Destroy (UNDEPLOY). No Update step: `feature` is the
@@ -29,7 +29,7 @@ import (
 // SSP_HOST/SSP_USERNAME/SSP_PASSWORD — this test additionally requires
 // SSP_ACC_TEST_FEATURE to name the feature to exercise; it defaults to
 // INTELLIGENCE (see testAccFeatureSetup).
-func TestAccFeatureResource(t *testing.T) {
+func testAccFeatureResource(t *testing.T) {
 	resourceName := "ssp_feature.test"
 	feature := testAccFeatureSetup(t)
 
@@ -90,16 +90,12 @@ func TestAccFeatureResource(t *testing.T) {
 // SSP_ACC_TEST_FEATURE is not set.
 const testAccDefaultFeature = "INTELLIGENCE"
 
-// testAccFeatureSetup makes the ssp_feature acceptance tests always run: TF_ACC
-// defaults to 1 when it is unset (a value the user sets is kept), so the tests
-// are never silently skipped. It returns the feature to deploy:
-// SSP_ACC_TEST_FEATURE, or INTELLIGENCE when it is unset.
+// testAccFeatureSetup returns the feature the ssp_feature acceptance tests
+// deploy: SSP_ACC_TEST_FEATURE, or INTELLIGENCE when it is unset. Like every
+// other acceptance test, these run only when TF_ACC is set.
 func testAccFeatureSetup(t *testing.T) string {
 	t.Helper()
 
-	if os.Getenv("TF_ACC") == "" {
-		t.Setenv("TF_ACC", "1")
-	}
 	if v := os.Getenv("SSP_ACC_TEST_FEATURE"); v != "" {
 		return v
 	}
@@ -159,7 +155,7 @@ resource "ssp_feature" "test" {
 
 // A feature name that is not one of the supported ones is rejected at plan time,
 // before anything is deployed. Names are case-sensitive.
-func TestAccFeatureResource_InvalidFeature(t *testing.T) {
+func testAccFeatureResource_InvalidFeature(t *testing.T) {
 	testAccFeatureSetup(t)
 
 	var steps []resource.TestStep
