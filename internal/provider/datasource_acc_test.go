@@ -408,7 +408,6 @@ var testAccFeatureNames = []string{
 func TestAccFeatureDataSource_AllFeatures(t *testing.T) {
 	var steps []resource.TestStep
 	for _, feature := range testAccFeatureNames {
-		feature := feature
 		const name = "data.ssp_feature.test"
 		steps = append(steps, resource.TestStep{
 			Config: fmt.Sprintf(`
