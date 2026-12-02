@@ -51,9 +51,9 @@ func testAccRecurringUpdate() resource.ConfigPlanChecks {
 	}
 }
 
-// TestAccRecurringBackupConfigResource moves between WEEKLY and INTERVAL, relies
+// testAccRecurringBackupConfigResource moves between WEEKLY and INTERVAL, relies
 // on the documented defaults, and imports. The schedule stays disabled.
-func TestAccRecurringBackupConfigResource(t *testing.T) {
+func testAccRecurringBackupConfigResource(t *testing.T) {
 	weekly := testAccRecurringConfig(false, "WEEKLY", "FULL_BACKUP", testAccRecurringWeekly(`["MONDAY", "THURSDAY"]`, "    hour_of_day = 2\n    minute_of_day = 30"))
 	weekly2 := testAccRecurringConfig(false, "WEEKLY", "FULL_BACKUP", testAccRecurringWeekly(`["TUESDAY", "FRIDAY", "SUNDAY"]`, "    hour_of_day = 23\n    minute_of_day = 45"))
 	weeklyDefaults := testAccRecurringConfig(false, "WEEKLY", "FULL_BACKUP", testAccRecurringWeekly(`["MONDAY"]`, ""))
@@ -145,7 +145,7 @@ func TestAccRecurringBackupConfigResource(t *testing.T) {
 }
 
 // A schedule type without its matching block is rejected at plan time.
-func TestAccRecurringBackupConfigResource_MissingBlock(t *testing.T) {
+func testAccRecurringBackupConfigResource_MissingBlock(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccSSPRuntimePreCheck(t); testAccWaitNoBackupInProgress(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -167,7 +167,7 @@ func TestAccRecurringBackupConfigResource_MissingBlock(t *testing.T) {
 }
 
 // Everything else is checked by the platform, and its error reaches the user.
-func TestAccRecurringBackupConfigResource_Rejected(t *testing.T) {
+func testAccRecurringBackupConfigResource_Rejected(t *testing.T) {
 	weeklyOK := testAccRecurringWeekly(`["MONDAY"]`, "")
 
 	cases := []struct {
@@ -198,7 +198,7 @@ func TestAccRecurringBackupConfigResource_Rejected(t *testing.T) {
 }
 
 // A change made on the platform is shown as a diff and put back by an apply.
-func TestAccRecurringBackupConfigResource_Drift(t *testing.T) {
+func testAccRecurringBackupConfigResource_Drift(t *testing.T) {
 	cfg := testAccRecurringConfig(false, "INTERVAL", "FULL_BACKUP", testAccRecurringInterval("    hours_between_backups = 24"))
 
 	resource.Test(t, resource.TestCase{

@@ -148,7 +148,7 @@ func (r *UpgradeResource) deployUpgradeCoordinator(ctx context.Context) error {
 		return fmt.Errorf("deploying UPGRADE_COORDINATOR: %w", err)
 	}
 
-	deployStatus, err := r.client.WaitForFeatureDeployment(ctx, "UPGRADE_COORDINATOR")
+	deployStatus, err := r.client.WaitForFeatureAction(ctx, "UPGRADE_COORDINATOR", "DEPLOY")
 	if err != nil {
 		return fmt.Errorf("waiting for UPGRADE_COORDINATOR deployment: %w", err)
 	}
@@ -175,7 +175,7 @@ func (r *UpgradeResource) undeployUpgradeCoordinator(ctx context.Context) error 
 		return fmt.Errorf("undeploying UPGRADE_COORDINATOR: %w", err)
 	}
 
-	undeployStatus, err := r.client.WaitForFeatureDeployment(ctx, "UPGRADE_COORDINATOR")
+	undeployStatus, err := r.client.WaitForFeatureAction(ctx, "UPGRADE_COORDINATOR", "UNDEPLOY")
 	if err != nil {
 		return fmt.Errorf("waiting for UPGRADE_COORDINATOR undeployment: %w", err)
 	}
@@ -198,6 +198,9 @@ func (r *UpgradeResource) getFeatureRevision(ctx context.Context) (int, error) {
 // based on the current upgrade status and run_prechecks, then drives the upgrade to
 // completion (or a reported pre-checks/upgrade failure).
 func (r *UpgradeResource) triggerUpgrade(ctx context.Context, runPrechecks bool) (*client.UpgradeStatus, error) {
+	if err := r.client.WaitForUpgradeAPI(ctx); err != nil {
+		return nil, fmt.Errorf("waiting for the upgrade coordinator API: %w", err)
+	}
 	var current client.UpgradeStatus
 	if _, err := r.client.Get(ctx, "/ssp/upgrade/status", &current); err != nil {
 		return nil, fmt.Errorf("reading current upgrade status: %w", err)

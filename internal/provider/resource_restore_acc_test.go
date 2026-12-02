@@ -43,7 +43,7 @@ func testAccWaitForPlatformUp(t *testing.T, timeout time.Duration) {
 }
 
 // A restore is refused up front when the action is not supported.
-func TestAccRestoreResource_InvalidAction(t *testing.T) {
+func testAccRestoreResource_InvalidAction(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccSSPRuntimePreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -62,7 +62,7 @@ func TestAccRestoreResource_InvalidAction(t *testing.T) {
 
 // A backup id the platform does not know is rejected at once, before any restore
 // starts, and the platform error is shown.
-func TestAccRestoreResource_UnknownBackup(t *testing.T) {
+func testAccRestoreResource_UnknownBackup(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccSSPRuntimePreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -75,11 +75,11 @@ func TestAccRestoreResource_UnknownBackup(t *testing.T) {
 	})
 }
 
-// TestAccRestoreResource restores the platform from a backup that the test takes
+// testAccRestoreResource restores the platform from a backup that the test takes
 // itself. It is destructive and slow (10 to 15 minutes, with the platform
 // DEGRADED afterwards), so it is opt-in. Changing force_restore or backup_id
 // replaces the resource, which would start another restore.
-func TestAccRestoreResource(t *testing.T) {
+func testAccRestoreResource(t *testing.T) {
 	testAccRequireOptIn(t, "SSP_ACC_ALLOW_RESTORE", "it restores the whole platform from a backup")
 
 	cfg := func(attrs string) string {

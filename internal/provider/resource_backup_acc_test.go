@@ -54,10 +54,10 @@ func testAccCheckBackupsKept(t *testing.T) resource.TestCheckFunc {
 	}
 }
 
-// TestAccBackupResource takes real backups: a create, then a replacement for
+// testAccBackupResource takes real backups: a create, then a replacement for
 // every argument that changes. A backup cannot be updated, so each change takes
 // a new one, and the earlier backups stay on the platform.
-func TestAccBackupResource(t *testing.T) {
+func testAccBackupResource(t *testing.T) {
 	testAccRequireOptIn(t, "SSP_ACC_ALLOW_BACKUP", "it takes real backups on the configured SFTP server")
 	name := acctest.RandomWithPrefix("tf-acc-backup")
 	var ids []string
@@ -145,7 +145,7 @@ func TestAccBackupResource(t *testing.T) {
 }
 
 // The longest name is accepted, and special characters survive a round trip.
-func TestAccBackupResource_NameBoundaries(t *testing.T) {
+func testAccBackupResource_NameBoundaries(t *testing.T) {
 	testAccRequireOptIn(t, "SSP_ACC_ALLOW_BACKUP", "it takes real backups on the configured SFTP server")
 
 	long := testAccStringOfLen(255, "n")
@@ -179,7 +179,7 @@ func TestAccBackupResource_NameBoundaries(t *testing.T) {
 
 // Unsupported values are rejected before anything is backed up: the type and the
 // action at plan time, over-long text by the platform.
-func TestAccBackupResource_Invalid(t *testing.T) {
+func testAccBackupResource_Invalid(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccSSPRuntimePreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

@@ -686,3 +686,139 @@ func TestWaitForUpgradePrechecks_Timeout(t *testing.T) {
 		t.Fatalf("expected a pre-checks timeout error, got %v", err)
 	}
 }
+
+// TestWaitForFeatureAction_IgnoresStaleStatus verifies that a DEPLOY wait does
+// not return on the NOT_DEPLOYED state left by the previous operation, and an
+// UNDEPLOY wait does not return on a stale deployed state.
+func TestWaitForFeatureAction_IgnoresStaleStatus(t *testing.T) {
+	cases := []struct {
+		action string
+		seq    []string
+		want   string
+	}{
+		{"DEPLOY", []string{"NOT_DEPLOYED", "NOT_DEPLOYED", "DEPLOYMENT_IN_PROGRESS", "DEPLOYMENT_SUCCESSFUL"}, "DEPLOYMENT_SUCCESSFUL"},
+		{"UNDEPLOY", []string{"DEPLOYMENT_SUCCESSFUL", "UNDEPLOYMENT_IN_PROGRESS", "NOT_DEPLOYED"}, "NOT_DEPLOYED"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.action, func(t *testing.T) {
+			withFastPolling(t, time.Second)
+			var calls int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /ssp/lcm/features/UPGRADE_COORDINATOR/status", func(w http.ResponseWriter, r *http.Request) {
+				i := int(atomic.AddInt32(&calls, 1)) - 1
+				if i >= len(tc.seq) {
+					i = len(tc.seq) - 1
+				}
+				_ = json.NewEncoder(w).Encode(FeatureDeploymentStatus{OverallStatus: tc.seq[i]})
+			})
+			srv := httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+
+			st, err := newTestClient(srv.URL).WaitForFeatureAction(context.Background(), "UPGRADE_COORDINATOR", tc.action)
+			if err != nil {
+				t.Fatalf("unexpected error: %s", err)
+			}
+			if st.OverallStatus != tc.want {
+				t.Fatalf("got %s, want %s", st.OverallStatus, tc.want)
+			}
+			if got := atomic.LoadInt32(&calls); got != int32(len(tc.seq)) {
+				t.Fatalf("expected %d polls, got %d", len(tc.seq), got)
+			}
+		})
+	}
+}
+
+// TestWaitForFeatureAction_UndeployCompletedWithStalePrecheckStatus covers the
+// platform reporting a finished undeploy (deployment_status NOT_DEPLOYED, 100%)
+// while overall_status stays on a pre-check state. The wait must return then,
+// and must not return for a status that only looks similar.
+func TestWaitForFeatureAction_UndeployCompletedWithStalePrecheckStatus(t *testing.T) {
+	done := FeatureDeploymentStatus{Action: "UNDEPLOY", OverallStatus: "PRECHECKS_IN_PROGRESS"}
+	done.DeploymentResults.DeploymentStatus = "NOT_DEPLOYED"
+	done.DeploymentResults.DeploymentProgress.Percentage = 100
+
+	running := done
+	running.DeploymentResults.DeploymentProgress.Percentage = 40
+
+	notYetUndeployed := done
+	notYetUndeployed.DeploymentResults.DeploymentStatus = "DEPLOYMENT_SUCCESSFUL"
+
+	staleDeploy := done
+	staleDeploy.Action = "DEPLOY"
+
+	cases := []struct {
+		name     string
+		action   string
+		seq      []FeatureDeploymentStatus
+		wantPoll int32
+	}{
+		{"completed", "UNDEPLOY", []FeatureDeploymentStatus{running, done}, 2},
+		{"completed, no action given", "", []FeatureDeploymentStatus{done}, 1},
+		{"progress below 100 keeps waiting", "UNDEPLOY", []FeatureDeploymentStatus{running, notYetUndeployed, done}, 3},
+		{"stale DEPLOY status keeps waiting", "UNDEPLOY", []FeatureDeploymentStatus{staleDeploy, done}, 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			withFastPolling(t, time.Second)
+			var calls int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /ssp/lcm/features/INTELLIGENCE/status", func(w http.ResponseWriter, r *http.Request) {
+				i := int(atomic.AddInt32(&calls, 1)) - 1
+				if i >= len(tc.seq) {
+					i = len(tc.seq) - 1
+				}
+				_ = json.NewEncoder(w).Encode(tc.seq[i])
+			})
+			srv := httptest.NewServer(mux)
+			t.Cleanup(srv.Close)
+
+			if _, err := newTestClient(srv.URL).WaitForFeatureAction(context.Background(), "INTELLIGENCE", tc.action); err != nil {
+				t.Fatalf("unexpected error: %s", err)
+			}
+			if got := atomic.LoadInt32(&calls); got != tc.wantPoll {
+				t.Fatalf("expected %d polls, got %d", tc.wantPoll, got)
+			}
+		})
+	}
+
+	// A DEPLOY wait is never ended by an undeploy-completed status.
+	t.Run("DEPLOY wait ignores it", func(t *testing.T) {
+		if featureUndeployCompleted("DEPLOY", &done) {
+			t.Fatal("a DEPLOY wait must not treat an undeploy status as complete")
+		}
+	})
+}
+
+// TestWaitForUpgradeAPI_WaitsForGateway verifies 404/503 from the gateway are
+// retried until the coordinator answers, and other errors are not.
+func TestWaitForUpgradeAPI_WaitsForGateway(t *testing.T) {
+	withFastPolling(t, time.Second)
+	var calls int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ssp/upgrade/status", func(w http.ResponseWriter, r *http.Request) {
+		switch atomic.AddInt32(&calls, 1) {
+		case 1:
+			http.Error(w, `{"error_code":102}`, http.StatusNotFound)
+		case 2:
+			http.Error(w, "no healthy upstream", http.StatusServiceUnavailable)
+		default:
+			_, _ = w.Write([]byte(`{"overall_status":"NOT_STARTED"}`))
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	if err := newTestClient(srv.URL).WaitForUpgradeAPI(context.Background()); err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 3 {
+		t.Fatalf("expected 3 calls, got %d", got)
+	}
+
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "nope", http.StatusForbidden)
+	}))
+	t.Cleanup(bad.Close)
+	if err := newTestClient(bad.URL).WaitForUpgradeAPI(context.Background()); err == nil {
+		t.Fatal("expected a 403 to be returned, not retried")
+	}
+}

@@ -521,6 +521,12 @@ type NdrConfiguration struct {
 	DataSharing bool `json:"data_sharing"`
 }
 
+// IntelligenceConfiguration is used for GET and PUT /ssp/lcm/intelligence/config.
+type IntelligenceConfiguration struct {
+	Revision               int  `json:"_revision"`
+	EnableAdvancedFeatures bool `json:"enable_advanced_features"`
+}
+
 // UpgradeCoordinatorConfiguration is used for GET and PUT
 // /ssp/lcm/upgrade-coordinator/config. target_version must be set before the
 // UPGRADE_COORDINATOR feature can be deployed.
@@ -698,6 +704,15 @@ func (c *Client) WaitForFeaturePrechecks(ctx context.Context, feature string) (*
 // WaitForFeatureDeployment polls GET /ssp/lcm/features/{feature}/status until
 // the overall_status reaches a terminal deploy or undeploy state.
 func (c *Client) WaitForFeatureDeployment(ctx context.Context, feature string) (*FeatureDeploymentStatus, error) {
+	return c.WaitForFeatureAction(ctx, feature, "")
+}
+
+// WaitForFeatureAction is WaitForFeatureDeployment for a known action
+// ("DEPLOY" or "UNDEPLOY"). Right after the action is submitted the status
+// endpoint can still report the state left by the previous operation (for
+// example NOT_DEPLOYED right after a DEPLOY), so terminal states that the
+// action cannot produce are ignored and polling continues.
+func (c *Client) WaitForFeatureAction(ctx context.Context, feature, action string) (*FeatureDeploymentStatus, error) {
 	deadline := time.Now().Add(defaultPollTimeout)
 	var lastErr error
 	for {
@@ -713,17 +728,70 @@ func (c *Client) WaitForFeatureDeployment(ctx context.Context, feature string) (
 			// Transient errors shouldn't abort a multi-minute deployment run;
 			// keep polling until the deadline.
 			lastErr = fmt.Errorf("error polling deployment status for %s: %w", feature, err)
-		} else {
-			switch status.OverallStatus {
-			case "DEPLOYMENT_SUCCESSFUL", "DEPLOYMENT_PARTIAL_SUCCESS",
-				"DEPLOYMENT_FAILED", "PRECHECKS_FAILED",
-				"NOT_DEPLOYED", "UNDEPLOYMENT_FAILED", "UNKNOWN":
-				return &status, nil
-			}
+		} else if featureStatusTerminalFor(action, status.OverallStatus) || featureUndeployCompleted(action, &status) {
+			return &status, nil
 		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
+		case <-time.After(defaultPollInterval):
+		}
+	}
+}
+
+// featureUndeployCompleted reports whether the platform finished an undeploy
+// even though overall_status never left a pre-check state. The status endpoint
+// can keep a stale pre-check run in overall_status (for example
+// PRECHECKS_IN_PROGRESS with a failed or unstarted check) after the uninstall
+// itself reported deployment_status NOT_DEPLOYED at 100%; overall_status then
+// never becomes NOT_DEPLOYED and the wait would only end at the poll timeout.
+//
+// The reported action must be an undeploy, which keeps a NOT_DEPLOYED left over
+// from an earlier operation from ending a DEPLOY wait early.
+func featureUndeployCompleted(action string, st *FeatureDeploymentStatus) bool {
+	if action == "DEPLOY" || !strings.Contains(st.Action, "UNDEPLOY") {
+		return false
+	}
+	return st.DeploymentResults.DeploymentStatus == "NOT_DEPLOYED" &&
+		st.DeploymentResults.DeploymentProgress.Percentage == 100
+}
+
+// featureStatusTerminalFor reports whether overall is a final state for action.
+// An empty action accepts every terminal state.
+func featureStatusTerminalFor(action, overall string) bool {
+	switch overall {
+	case "DEPLOYMENT_SUCCESSFUL", "DEPLOYMENT_PARTIAL_SUCCESS", "DEPLOYMENT_FAILED", "PRECHECKS_FAILED":
+		return action != "UNDEPLOY"
+	case "NOT_DEPLOYED", "UNDEPLOYMENT_FAILED":
+		return action != "DEPLOY"
+	case "UNKNOWN":
+		return true
+	}
+	return false
+}
+
+// WaitForUpgradeAPI polls GET /ssp/upgrade/status until the upgrade
+// coordinator answers. The feature can report deployed a little before its
+// service is routable, in which case the gateway returns 404 or 503.
+func (c *Client) WaitForUpgradeAPI(ctx context.Context) error {
+	deadline := time.Now().Add(defaultPollTimeout)
+	var lastErr error
+	for {
+		var st UpgradeStatus
+		httpStatus, err := c.Get(ctx, "/ssp/upgrade/status", &st)
+		if err == nil {
+			return nil
+		}
+		if httpStatus != 404 && httpStatus != 502 && httpStatus != 503 && httpStatus != 504 {
+			return err
+		}
+		lastErr = err
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timed out waiting for the upgrade coordinator API (last error: %w)", lastErr)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-time.After(defaultPollInterval):
 		}
 	}
