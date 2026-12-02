@@ -83,12 +83,6 @@ func (m *lcmConfigMock) lastPut() map[string]any {
 	return m.puts[len(m.puts)-1]
 }
 
-func (m *lcmConfigMock) putCount() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.puts)
-}
-
 // bumpRevision simulates an out-of-band change that makes any cached revision stale.
 func (m *lcmConfigMock) bumpRevision() {
 	m.mu.Lock()

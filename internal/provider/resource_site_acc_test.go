@@ -83,7 +83,7 @@ func testAccEnsureNSXSite() error {
 	}
 	if site == nil {
 		name := testAccSiteDisplayName()
-		log.Printf("acceptance prerequisite: NSX Manager %s is not onboarded; onboarding it as %q", os.Getenv("NSX_HOST"), name)
+		log.Print("acceptance prerequisite: NSX Manager is not onboarded; onboarding it")
 		if err := testAccOnboardSite(name); err != nil {
 			return err
 		}
