@@ -5,6 +5,7 @@ package provider_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -43,9 +44,7 @@ func newCloudConnectorConfigMockServer(t *testing.T) *httptest.Server {
 		mu.Lock()
 		defer mu.Unlock()
 		resp := map[string]any{"_revision": revision, "configurable": true}
-		for k, v := range body {
-			resp[k] = v
-		}
+		maps.Copy(resp, body)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(resp)
 	})
