@@ -154,10 +154,7 @@ func TestWaitForSiteReady_TransientNotReady(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ssp/sites/site-1", func(w http.ResponseWriter, r *http.Request) {
 		readiness := []string{"NOT_READY", "ONBOARD_IN_PROGRESS", "NOT_READY", "ONBOARD_IN_PROGRESS", "READY"}
-		n := int(atomic.AddInt32(&calls, 1))
-		if n > len(readiness) {
-			n = len(readiness)
-		}
+		n := min(int(atomic.AddInt32(&calls, 1)), len(readiness))
 		_ = json.NewEncoder(w).Encode(siteWithReadiness(readiness[n-1], "UNKNOWN"))
 	})
 	srv := httptest.NewServer(mux)
