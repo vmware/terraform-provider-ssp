@@ -18,18 +18,18 @@ import (
 // ssp_upgrade through UPGRADE_COORDINATOR deploy, PRECHECKS_ONLY -> CONTINUE,
 // and undeploy, without a live SSP cluster.
 type upgradeMockAPI struct {
-	mu              sync.Mutex
-	revision        int
-	coordinatorLive bool
-	overallStatus   string
-	cfgRevision     int
-	targetVersion   string
+	overallStatus string
+	targetVersion string
 	// Pre-checks, modeled on the real API: a PRECHECKS_ONLY run leaves the
 	// top-level overall_status at NOT_STARTED and reports its result only in
 	// pre_checks_status; CONTINUE is rejected with 409 until they succeed.
-	prechecks     string // "", "SUCCESS" or "FAILED"
-	prechecksRun  int64
-	failPrechecks bool
+	prechecks       string // "", "SUCCESS" or "FAILED"
+	revision        int
+	cfgRevision     int
+	prechecksRun    int64
+	mu              sync.Mutex
+	coordinatorLive bool
+	failPrechecks   bool
 }
 
 func newUpgradeMockServer(t *testing.T) *httptest.Server {
