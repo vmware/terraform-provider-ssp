@@ -42,8 +42,10 @@ func connectProxy(target string, tunnels *int32) http.Handler {
 			up.Close()
 			return
 		}
-		go func() { defer conn.Close(); defer up.Close(); io.Copy(up, conn) }()
-		io.Copy(conn, up)
+		go func() { defer conn.Close(); defer up.Close(); _, _ = io.Copy(up, conn) }()
+		defer conn.Close()
+		defer up.Close()
+		_, _ = io.Copy(conn, up)
 	})
 }
 
@@ -82,6 +84,9 @@ func TestClient_HTTPSThroughProxy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// Drop the keep-alive connection first: httptest.Server.Close waits
+			// for it, and it is held open through the CONNECT tunnel.
+			defer c.httpClient.Transport.(*http.Transport).CloseIdleConnections()
 			if name == "https proxy" {
 				// Trust the proxy's own certificate for the proxy hop.
 				c.httpClient.Transport.(*http.Transport).TLSClientConfig.RootCAs.AddCert(px.Certificate())
