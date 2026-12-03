@@ -19,16 +19,16 @@ import (
 // ssp_site through a full onboard/reconnect/offboard cycle without a live
 // SSP cluster or NSX Manager.
 type siteMockAPI struct {
-	mu           sync.Mutex
-	exists       bool
-	revision     int
 	siteType     string
 	siteName     string
 	desiredState string
+	revision     int
+	precheckTime int64
+	mu           sync.Mutex
+	exists       bool
 	// blockOffboard makes DELETE keep the site and record a failed offboard
 	// precheck, like the platform does while features are enabled.
 	blockOffboard bool
-	precheckTime  int64
 }
 
 func newSiteMockServer(t *testing.T) *httptest.Server {
