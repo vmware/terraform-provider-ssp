@@ -31,8 +31,8 @@ func TestLcmMuSerializesConcurrentLCMActions(t *testing.T) {
 
 		n := concurrent.Add(1)
 		for {
-			max := maxConcurrent.Load()
-			if n <= max || maxConcurrent.CompareAndSwap(max, n) {
+			current := maxConcurrent.Load()
+			if n <= current || maxConcurrent.CompareAndSwap(current, n) {
 				break
 			}
 		}
