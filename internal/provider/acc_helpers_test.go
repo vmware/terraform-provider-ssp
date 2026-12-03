@@ -193,6 +193,80 @@ func testAccWaitBackupIdle(timeout time.Duration) error {
 	}
 }
 
+// testAccWaitNoBundleUpload waits until no security-content bundle is being
+// uploaded or processed. While one is, the platform refuses to start a backup or
+// a restore with "Security Content Service bundle upload is in progress", so a
+// step that needs either waits here first. The platform starts these uploads
+// itself after a deployment, so they can run when no test asked for one.
+func testAccWaitNoBundleUpload(t *testing.T) {
+	t.Helper()
+
+	if err := testAccWaitBundleIdle(30 * time.Minute); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// testAccWaitBundleIdle is testAccWaitNoBundleUpload without a *testing.T.
+func testAccWaitBundleIdle(timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		status, body, err := testAccDoAPI(http.MethodGet, "/ssp/security-content/bundles", nil)
+		if err != nil {
+			return fmt.Errorf("GET /ssp/security-content/bundles: %w", err)
+		}
+		// If the list cannot be read there is nothing to wait for, and the step
+		// that needed the wait reports the platform's own error.
+		if status != http.StatusOK || !testAccBundleUploadActive(body) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("a security content bundle was still being uploaded after %s", timeout)
+		}
+		time.Sleep(15 * time.Second)
+	}
+}
+
+// testAccBundleUploadActive reports whether any bundle in the response of
+// GET /ssp/security-content/bundles is still ACCEPTED (queued) or RUNNING. The
+// other upload statuses, SUCCESS and FAILED, are final.
+func testAccBundleUploadActive(body []byte) bool {
+	var doc any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return false
+	}
+	var walk func(v any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case map[string]any:
+			if s, ok := x["upload_status"].(string); ok && (s == "RUNNING" || s == "ACCEPTED") {
+				return true
+			}
+			for _, child := range x {
+				if walk(child) {
+					return true
+				}
+			}
+		case []any:
+			for _, child := range x {
+				if walk(child) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(doc)
+}
+
+// testAccWaitBackupReady waits for what blocks a backup or a restore: a bundle
+// upload and a backup already running.
+func testAccWaitBackupReady(t *testing.T) {
+	t.Helper()
+
+	testAccWaitNoBundleUpload(t)
+	testAccWaitNoBackupInProgress(t)
+}
+
 // testAccWorkflowStep is one named step of an ordered acceptance workflow.
 type testAccWorkflowStep struct {
 	name string
@@ -208,6 +282,9 @@ type testAccWorkflowStep struct {
 //
 // It skips unless TF_ACC is set, the same switch resource.Test uses, because
 // the guard steps call the platform before any resource.Test would skip.
+//
+// Every step first waits for a running backup to finish, see
+// testAccWaitWorkflowIdle, so no step needs to do it itself.
 func testAccRunWorkflow(t *testing.T, steps []testAccWorkflowStep) {
 	t.Helper()
 
@@ -217,7 +294,34 @@ func testAccRunWorkflow(t *testing.T, steps []testAccWorkflowStep) {
 	testAccSSPRuntimePreCheck(t)
 
 	for _, step := range steps {
-		t.Run(step.name, step.run)
+		t.Run(step.name, func(t *testing.T) {
+			testAccWaitWorkflowIdle(t)
+			step.run(t)
+		})
+	}
+}
+
+// testAccWorkflowIdleTimeout is how long testAccWaitWorkflowIdle waits; a var so
+// it can be tuned.
+var testAccWorkflowIdleTimeout = 15 * time.Minute
+
+// testAccWaitWorkflowIdle blocks until the platform has no backup in progress.
+// While one runs the platform refuses writes to the backup, recurring backup and
+// other configuration resources, and it starts backups itself (after a site is
+// onboarded, and on the recurring schedule), so a fixed sleep would be either too
+// short or wasteful. It never fails the step: if the wait times out, or the
+// status cannot be read, it logs why and lets the step run, so a job that is
+// really stuck shows up as the step's own failure rather than hanging the run.
+func testAccWaitWorkflowIdle(t *testing.T) {
+	t.Helper()
+
+	start := time.Now()
+	if err := testAccWaitBackupIdle(testAccWorkflowIdleTimeout); err != nil {
+		t.Logf("idle check did not complete: %v; continuing anyway", err)
+		return
+	}
+	if waited := time.Since(start); waited > 5*time.Second {
+		t.Logf("waited %s for a running backup to finish before this step", waited.Round(time.Second))
 	}
 }
 

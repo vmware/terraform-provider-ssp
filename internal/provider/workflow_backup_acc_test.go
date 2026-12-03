@@ -20,35 +20,38 @@ import (
 //     platform to be UP again.
 //
 // While a backup or restore runs the platform refuses writes to the other
-// configuration resources, so each step first waits for any backup in progress.
+// configuration resources, so each step first waits for any backup in progress (testAccRunWorkflow does
+// that), and the Backup and Restore steps also wait for a bundle upload.
 // Run one step with, for example, -run 'TestAccBackupRestoreWorkflow/Backup'.
 func TestAccBackupRestoreWorkflow(t *testing.T) {
-	waitIdle := func(t *testing.T) { testAccWaitNoBackupInProgress(t) }
+	// testAccRunWorkflow already waits for a running backup before every step.
+	// Starting a backup or a restore is also refused while a security content
+	// bundle is being uploaded, which the platform does by itself after a deploy,
+	// so those steps wait for that as well.
+	waitReady := testAccWaitBackupReady
 
 	testAccRunWorkflow(t, []testAccWorkflowStep{
-		{"WaitIdle", waitIdle},
-
 		{"BackupConfig", testAccBackupConfigResource},
 		{"BackupConfig_PlanTimeValidation", testAccBackupConfigResource_PlanTimeValidation},
 		{"BackupConfig_Rejected", testAccBackupConfigResource_Rejected},
 		{"BackupConfig_Drift", testAccBackupConfigResource_Drift},
 
-		{"RecurringBackupConfig", func(t *testing.T) { waitIdle(t); testAccRecurringBackupConfigResource(t) }},
+		{"RecurringBackupConfig", testAccRecurringBackupConfigResource},
 		{"RecurringBackupConfig_MissingBlock", testAccRecurringBackupConfigResource_MissingBlock},
-		{"RecurringBackupConfig_Rejected", func(t *testing.T) { waitIdle(t); testAccRecurringBackupConfigResource_Rejected(t) }},
-		{"RecurringBackupConfig_Drift", func(t *testing.T) { waitIdle(t); testAccRecurringBackupConfigResource_Drift(t) }},
+		{"RecurringBackupConfig_Rejected", testAccRecurringBackupConfigResource_Rejected},
+		{"RecurringBackupConfig_Drift", testAccRecurringBackupConfigResource_Drift},
 
 		// The backup server must exist from here on; fail once, with the reason,
 		// instead of in every step below.
 		{"BackupServerConfigured", testAccRequireBackupConfigured},
 
-		{"Backup", func(t *testing.T) { waitIdle(t); testAccBackupResource(t) }},
-		{"Backup_NameBoundaries", func(t *testing.T) { waitIdle(t); testAccBackupResource_NameBoundaries(t) }},
+		{"Backup", func(t *testing.T) { waitReady(t); testAccBackupResource(t) }},
+		{"Backup_NameBoundaries", func(t *testing.T) { waitReady(t); testAccBackupResource_NameBoundaries(t) }},
 		{"Backup_Invalid", testAccBackupResource_Invalid},
 
 		{"Restore_InvalidAction", testAccRestoreResource_InvalidAction},
 		{"Restore_UnknownBackup", testAccRestoreResource_UnknownBackup},
-		{"Restore", func(t *testing.T) { waitIdle(t); testAccRestoreResource(t) }},
+		{"Restore", func(t *testing.T) { waitReady(t); testAccRestoreResource(t) }},
 		{"PlatformUp", func(t *testing.T) { testAccWaitForPlatformUp(t, 30*time.Minute) }},
 	})
 }
