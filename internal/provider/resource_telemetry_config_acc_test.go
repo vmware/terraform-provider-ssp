@@ -69,10 +69,10 @@ resource "ssp_telemetry_config" "test" {
 
 func testAccTelemetrySchedule(frequency string, attrs map[string]string) string {
 	var body strings.Builder
-	fmt.Fprintf(&body, "    frequency_type = %q\n", frequency)
+	_, _ = fmt.Fprintf(&body, "    frequency_type = %q\n", frequency)
 	for _, k := range []string{"day_of_week", "day_of_month", "hour_of_day", "minutes"} {
 		if v, ok := attrs[k]; ok {
-			fmt.Fprintf(&body, "    %s = %s\n", k, v)
+			_, _ = fmt.Fprintf(&body, "    %s = %s\n", k, v)
 		}
 	}
 	return "  telemetry_schedule = {\n" + body.String() + "  }\n"
