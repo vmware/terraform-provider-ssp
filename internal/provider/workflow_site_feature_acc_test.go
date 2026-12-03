@@ -21,9 +21,10 @@ import (
 //  3. Feature*: deploying a feature runs the "NSX Manager Onboard Validation"
 //     pre-check, so the site must be onboarded by then.
 //
-// Onboarding a site makes the platform start an automatic backup, so the
-// workflow ends by waiting for it; the backup/restore workflow and the other
-// configuration tests would otherwise be refused while it runs.
+// Onboarding a site makes the platform start an automatic backup. Every step
+// waits for a running backup before it starts, and the workflow ends by waiting
+// for the last one: the standalone configuration tests that run afterwards do
+// not wait themselves and would otherwise be refused while it runs.
 // Run one step with, for example, -run 'TestAccSiteFeatureWorkflow/Feature'.
 func TestAccSiteFeatureWorkflow(t *testing.T) {
 	testAccRunWorkflow(t, []testAccWorkflowStep{

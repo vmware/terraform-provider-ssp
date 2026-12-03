@@ -70,8 +70,9 @@ func (r *SiteResource) Schema(ctx context.Context, req resource.SchemaRequest, r
 			"the prechecks and never onboards the site, so the provider waits for the prechecks to\n" +
 			"finish instead and fails if any of them failed.\n\n" +
 			"Credentials in `site_connection_info` are **one-time use** — SSP never stores or\n" +
-			"returns them. They are kept in Terraform state (encrypted) so that reconnect and\n" +
-			"offboard operations can use them.\n\n" +
+			"returns them. They are stored in Terraform state in **plaintext** (marked sensitive,\n" +
+			"which only hides them from CLI output) so that reconnect and offboard operations can\n" +
+			"use them.\n\n" +
 			"To adopt an existing site: `terraform import ssp_site.this <site-id>`.\n\n" +
 			"Corresponds to `POST/GET/PUT/DELETE /ssp/sites`.",
 

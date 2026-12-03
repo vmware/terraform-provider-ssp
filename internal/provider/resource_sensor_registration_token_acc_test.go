@@ -128,6 +128,8 @@ func TestAccSensorRegistrationTokenResource_Replacement(t *testing.T) {
 		})
 	}
 
+	rotatedExtra := "description = \"first description\"\nallowed_instance_count = 3\npassphrase_version = 1"
+
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccSSPRuntimePreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -163,12 +165,14 @@ func TestAccSensorRegistrationTokenResource_Replacement(t *testing.T) {
 				ConfigPlanChecks: testAccTokenReplace(),
 				Check:            resource.ComposeAggregateTestCheckFunc(check(), resource.TestCheckResourceAttr(testAccSensorRegResourceAddr, "number_available", "3")),
 			},
+			// The passphrase is write-only, so Terraform cannot see it change: rotating it
+			// replaces the token only when passphrase_version changes with it.
 			{
-				Config:           testAccTokenConfig(name+"-renamed", testAccTokenPassphrase2, "description = \"first description\"\nallowed_instance_count = 3"),
+				Config:           testAccTokenConfig(name+"-renamed", testAccTokenPassphrase2, rotatedExtra),
 				ConfigPlanChecks: testAccTokenReplace(),
 				Check:            check(),
 			},
-			{Config: testAccTokenConfig(name+"-renamed", testAccTokenPassphrase2, "description = \"first description\"\nallowed_instance_count = 3"), PlanOnly: true},
+			{Config: testAccTokenConfig(name+"-renamed", testAccTokenPassphrase2, rotatedExtra), PlanOnly: true},
 		},
 	})
 }

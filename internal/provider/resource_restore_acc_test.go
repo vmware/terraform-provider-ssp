@@ -64,7 +64,8 @@ func testAccRestoreResource_InvalidAction(t *testing.T) {
 // starts, and the platform error is shown.
 func testAccRestoreResource_UnknownBackup(t *testing.T) {
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testAccSSPRuntimePreCheck(t) },
+		// The platform checks for a bundle upload before it looks the backup up.
+		PreCheck:                 func() { testAccSSPRuntimePreCheck(t); testAccWaitBackupReady(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
@@ -100,6 +101,7 @@ resource "ssp_restore" "test" {
 		PreCheck: func() {
 			testAccSSPRuntimePreCheck(t)
 			testAccRequireBackupConfigured(t)
+			testAccWaitBackupReady(t)
 		},
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{

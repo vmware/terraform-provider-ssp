@@ -79,7 +79,7 @@ func testAccBackupResource(t *testing.T) {
 		PreCheck: func() {
 			testAccSSPRuntimePreCheck(t)
 			testAccRequireBackupConfigured(t)
-			testAccWaitNoBackupInProgress(t)
+			testAccWaitBackupReady(t)
 		},
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckBackupsKept(t),
@@ -155,7 +155,7 @@ func testAccBackupResource_NameBoundaries(t *testing.T) {
 		PreCheck: func() {
 			testAccSSPRuntimePreCheck(t)
 			testAccRequireBackupConfigured(t)
-			testAccWaitNoBackupInProgress(t)
+			testAccWaitBackupReady(t)
 		},
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckBackupsKept(t),
