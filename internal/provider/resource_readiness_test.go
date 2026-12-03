@@ -26,7 +26,7 @@ func newReadinessMockServer(t *testing.T) *httptest.Server {
 		_, _ = w.Write([]byte(`{"cluster_id":"cluster-1","health":"HEALTHY"}`))
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }

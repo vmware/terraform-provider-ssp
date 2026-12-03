@@ -88,7 +88,9 @@ resource "ssp_backup_config" "sftp_target" {
 
 ### Optional
 
+- `ca_certificate` (String) PEM-encoded CA certificate (or the appliance's own self-signed certificate, to pin it) used instead of the system roots to verify the SSP cluster. Conflicts with `ca_certificate_file`.
+- `ca_certificate_file` (String) Path to a PEM file holding the CA certificate used to verify the SSP cluster. May also be set via the `SSP_CA_CERT_FILE` environment variable. Conflicts with `ca_certificate`.
 - `host` (String) Base HTTPS URL of the deployed SSP platform (e.g. `https://ssp.example.com`). May also be set via the `SSP_HOST` environment variable.
-- `insecure` (Boolean) When `true`, TLS certificate verification for the SSP cluster is skipped. Defaults to `false`.
+- `insecure` (Boolean) When `true`, TLS certificate verification for the SSP cluster is skipped, which exposes the credentials to man-in-the-middle attacks; a warning is emitted. Prefer `ca_certificate` or `ca_certificate_file`. Cannot be combined with them. May also be set via the `SSP_INSECURE` environment variable. Defaults to `false`.
 - `password` (String, Sensitive) SSP enterprise admin password. May also be set via the `SSP_PASSWORD` environment variable.
 - `username` (String) SSP username. Must hold the `enterprise_admin` role — nearly every write operation across `ssp_*` resources requires it (alone, or paired with `auditor`); an `auditor`-only or `security_op`-only account can read via `data.ssp_*` data sources but will fail with an HTTP 403 on the first resource write. May also be set via the `SSP_USERNAME` environment variable.

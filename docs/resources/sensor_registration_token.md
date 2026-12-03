@@ -26,12 +26,13 @@ Corresponds to `POST/DELETE /sensors/registration-tokens`.
 ### Required
 
 - `display_name` (String) Display name for the registration token.
-- `passphrase` (String, Sensitive) Passphrase to secure the registration token (minimum 15 characters). Write-only.
+- `passphrase` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Passphrase to secure the registration token (minimum 15 characters). Write-only: never stored in the plan or state (requires Terraform 1.11 or later). Terraform cannot detect a change to a write-only value; change `passphrase_version` to replace the token with a new passphrase.
 
 ### Optional
 
 - `allowed_instance_count` (Number) Maximum number of sensors that may register with this token. Defaults to `1`.
 - `description` (String) Optional description for the token.
+- `passphrase_version` (Number) Arbitrary value that forces replacement of the token when it changes. Bump it whenever `passphrase` is rotated.
 
 ### Read-Only
 

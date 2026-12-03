@@ -155,7 +155,7 @@ func newUpgradeMockServerWith(t *testing.T, failPrechecks bool) *httptest.Server
 		w.WriteHeader(http.StatusAccepted)
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }

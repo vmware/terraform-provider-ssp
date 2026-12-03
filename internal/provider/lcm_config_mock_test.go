@@ -67,7 +67,7 @@ func newLcmConfigMock(t *testing.T, feature string, initial map[string]any) *lcm
 		})
 	})
 
-	m.Server = httptest.NewServer(mux)
+	m.Server = httptest.NewTLSServer(mux)
 	t.Cleanup(m.Close)
 	return m
 }

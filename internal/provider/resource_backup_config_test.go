@@ -52,7 +52,7 @@ func newBackupConfigMockServer(t *testing.T) *httptest.Server {
 		_ = json.NewEncoder(w).Encode(m.body)
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -91,6 +91,9 @@ func TestUnitBackupConfigResource(t *testing.T) {
 					resource.TestCheckResourceAttr("ssp_backup_config.test", "port", "22"),
 					resource.TestCheckResourceAttr("ssp_backup_config.test", "username", "sftpuser"),
 					resource.TestCheckResourceAttr("ssp_backup_config.test", "backup_location", "/backups/ssp"),
+					resource.TestCheckNoResourceAttr("ssp_backup_config.test", "password"),
+					resource.TestCheckNoResourceAttr("ssp_backup_config.test", "passphrase"),
+					testCheckStateHasNoSecrets("P@ssw0rd!", "correct-horse-battery-staple"),
 				),
 			},
 			// Update: change server_address in place.
@@ -99,6 +102,9 @@ func TestUnitBackupConfigResource(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("ssp_backup_config.test", "id", "singleton"),
 					resource.TestCheckResourceAttr("ssp_backup_config.test", "server_address", "backup2.corp.local"),
+					resource.TestCheckNoResourceAttr("ssp_backup_config.test", "password"),
+					resource.TestCheckNoResourceAttr("ssp_backup_config.test", "passphrase"),
+					testCheckStateHasNoSecrets("P@ssw0rd!", "correct-horse-battery-staple"),
 				),
 			},
 			// Delete Testing is handled automatically by terraform-plugin-testing at

@@ -114,7 +114,7 @@ func newTelemetryMockServer(t *testing.T) (*httptest.Server, *telemetryMockAPI) 
 		_ = json.NewEncoder(w).Encode(out)
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, m
 }
