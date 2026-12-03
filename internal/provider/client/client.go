@@ -8,15 +8,17 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
 
+	"golang.org/x/net/http/httpproxy"
 	"golang.org/x/net/proxy"
 )
 
@@ -43,22 +45,30 @@ type Client struct {
 	httpClient *http.Client
 }
 
-// NewClient creates a new SSP API client.
+// NewClient creates a new SSP API client that verifies the server certificate
+// against the system roots, or skips verification when insecure is true.
 func NewClient(host, username, password string, insecure bool) *Client {
-	transport := &http.Transport{
-		Proxy:           http.ProxyFromEnvironment,
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure, MinVersion: tls.VersionTLS12}, //nolint:gosec
-	}
-	if strings.HasPrefix(host, "http://127.0.0.1") || strings.HasPrefix(host, "http://localhost") {
-		transport.Proxy = nil
-	} else if os.Getenv("HTTPS_PROXY") == "" && os.Getenv("https_proxy") == "" {
-		// Honour ALL_PROXY (e.g. socks5h://) only when HTTPS_PROXY is unset.
-		// With both set, Transport.Proxy would dial the proxy through the
-		// ALL_PROXY dialer, i.e. proxy-over-proxy, and the connect fails.
-		if cd, ok := proxy.FromEnvironment().(proxy.ContextDialer); ok {
-			transport.DialContext = cd.DialContext
+	c, _ := NewClientWithCA(host, username, password, insecure, nil)
+	return c
+}
+
+// NewClientWithCA is like NewClient but, when caPEM is non-empty, trusts only
+// the PEM-encoded certificate(s) in it instead of the system roots. Pass the
+// appliance's own (self-signed) certificate to pin it. caPEM and insecure are
+// mutually exclusive.
+func NewClientWithCA(host, username, password string, insecure bool, caPEM []byte) (*Client, error) {
+	tlsCfg := &tls.Config{InsecureSkipVerify: insecure, MinVersion: tls.VersionTLS12} //nolint:gosec
+	if len(caPEM) > 0 {
+		if insecure {
+			return nil, fmt.Errorf("a CA certificate cannot be combined with insecure = true")
 		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(caPEM) {
+			return nil, fmt.Errorf("CA certificate contains no valid PEM-encoded certificate")
+		}
+		tlsCfg.RootCAs = pool
 	}
+	transport := newTransport(host, tlsCfg)
 	return &Client{
 		host:     host,
 		username: username,
@@ -67,7 +77,63 @@ func NewClient(host, username, password string, insecure bool) *Client {
 			Transport: transport,
 			Timeout:   60 * time.Second,
 		},
+	}, nil
+}
+
+// ValidateHost rejects a plaintext http:// host, which would send the
+// credentials unencrypted. A host without a scheme is left to the caller.
+func ValidateHost(host string) error {
+	if strings.HasPrefix(strings.ToLower(host), "http://") {
+		return fmt.Errorf("invalid SSP host %q: http:// is not allowed because credentials would be sent unencrypted; use https://", host)
 	}
+	return nil
+}
+
+// NormalizeHost prepends https:// to a host given without a scheme.
+func NormalizeHost(host string) string {
+	if host != "" && !strings.Contains(host, "://") {
+		return "https://" + host
+	}
+	return host
+}
+
+// newTransport builds the HTTP transport. Proxy settings are read from the
+// environment on every call (http.ProxyFromEnvironment caches them for the
+// whole process):
+//   - HTTPS_PROXY / HTTP_PROXY / NO_PROXY tunnel https:// hosts via CONNECT;
+//     the proxy URL may be http://, https://, socks5:// or socks5h://.
+//   - ALL_PROXY (e.g. socks5h://) is honoured only when HTTPS_PROXY is unset.
+//     With both set, the proxy itself would be dialled through the ALL_PROXY
+//     dialer, i.e. proxy-over-proxy, and the connect fails.
+//   - Loopback hosts are never proxied.
+func newTransport(host string, tlsCfg *tls.Config) *http.Transport {
+	t := &http.Transport{TLSClientConfig: tlsCfg}
+	if isLoopbackHost(host) {
+		return t
+	}
+	cfg := httpproxy.FromEnvironment()
+	proxyFor := cfg.ProxyFunc()
+	t.Proxy = func(r *http.Request) (*url.URL, error) { return proxyFor(r.URL) }
+	if cfg.HTTPSProxy == "" {
+		if cd, ok := proxy.FromEnvironment().(proxy.ContextDialer); ok {
+			t.DialContext = cd.DialContext
+		}
+	}
+	return t
+}
+
+// isLoopbackHost reports whether host (a URL or bare host) points at the local
+// machine, where the proxy must be bypassed.
+func isLoopbackHost(host string) bool {
+	u, err := url.Parse(NormalizeHost(host))
+	if err != nil {
+		return false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "localhost", "::1":
+		return true
+	}
+	return false
 }
 
 // ── Shared API response types ──────────────────────────────────────────────────
@@ -1250,6 +1316,9 @@ func (c *Client) DeleteWithBody(ctx context.Context, path string, body any) (int
 func (c *Client) WaitForSSPAPIReady(ctx context.Context, timeout time.Duration) error {
 	if !strings.HasPrefix(c.host, "https://") && !strings.HasPrefix(c.host, "http://") {
 		return fmt.Errorf("invalid SSP host %q: must be a full URL starting with https://", c.host)
+	}
+	if err := ValidateHost(c.host); err != nil {
+		return err
 	}
 	deadline := time.Now().Add(timeout)
 	var lastErr error
