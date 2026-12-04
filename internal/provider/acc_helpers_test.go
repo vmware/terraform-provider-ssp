@@ -141,11 +141,12 @@ func testAccRequireEnv(t *testing.T, names ...string) map[string]string {
 // testAccRequireOptIn gates the tests that are destructive or slow on a shared
 // cluster. They run on the lab, so each switch defaults to true and needs no
 // environment variable; set it to anything else (for example false) to fail the
-// test on a cluster where it must not run.
+// test on a cluster where it must not run. An empty value counts as unset: CI
+// passes unconfigured repository variables as empty strings.
 func testAccRequireOptIn(t *testing.T, name, why string) {
 	t.Helper()
 
-	if v, ok := os.LookupEnv(name); ok && v != "true" {
+	if v := os.Getenv(name); v != "" && v != "true" {
 		t.Fatalf("%s=%q turns this test off (unset it or set it to true to run it): %s", name, v, why)
 	}
 }

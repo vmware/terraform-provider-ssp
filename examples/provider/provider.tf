@@ -13,10 +13,10 @@ terraform {
 }
 
 provider "ssp" {
-  host     = "https://ssp-cluster.corp.local"
-  username = "admin"
-  password = var.ssp_password
-  insecure = true
+  host                = "https://ssp-cluster.corp.local"
+  username            = "admin"
+  password            = var.ssp_password
+  ca_certificate_file = "/path/to/ssp-ca.pem"
 }
 
 resource "ssp_site" "nsx_site" {
