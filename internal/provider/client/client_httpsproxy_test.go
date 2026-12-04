@@ -39,12 +39,16 @@ func connectProxy(target string, tunnels *int32) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		conn, _, err := hj.Hijack()
 		if err != nil {
-			up.Close()
+			_ = up.Close()
 			return
 		}
-		go func() { defer conn.Close(); defer up.Close(); _, _ = io.Copy(up, conn) }()
-		defer conn.Close()
-		defer up.Close()
+		go func() {
+			defer func() { _ = conn.Close() }()
+			defer func() { _ = up.Close() }()
+			_, _ = io.Copy(up, conn)
+		}()
+		defer func() { _ = conn.Close() }()
+		defer func() { _ = up.Close() }()
 		_, _ = io.Copy(conn, up)
 	})
 }
