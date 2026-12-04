@@ -141,7 +141,6 @@ jobs:
           SSP_ACC_ALLOW_SITE_ONBOARD: ${{ vars.SSP_ACC_ALLOW_SITE_ONBOARD }}
           SSP_ACC_ALLOW_BAD_CREDENTIALS: ${{ vars.SSP_ACC_ALLOW_BAD_CREDENTIALS }}
           SSP_ACC_MALWARE_CLOUD_UNSUPPORTED: ${{ vars.SSP_ACC_MALWARE_CLOUD_UNSUPPORTED }}
-          SSP_ACC_FEATURE_PRECHECK_FAILS: ${{ vars.SSP_ACC_FEATURE_PRECHECK_FAILS }}
           ALL_PROXY: ${{ steps.testbed.outputs.jumphost_host != '' && 'socks5h://127.0.0.1:9999' || '' }}
           HTTPS_PROXY: ${{ steps.testbed.outputs.jumphost_host != '' && 'socks5h://127.0.0.1:9999' || '' }}
           NO_PROXY: '127.0.0.1,localhost,::1'

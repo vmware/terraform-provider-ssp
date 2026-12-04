@@ -5,14 +5,17 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"os"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/function"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/vmware/terraform-provider-ssp/internal/provider/client"
 )
 
 var _ provider.Provider = &SspProvider{}
@@ -25,10 +28,12 @@ type SspProvider struct {
 
 // SspProviderModel describes the provider data model.
 type SspProviderModel struct {
-	Host     types.String `tfsdk:"host"`
-	Username types.String `tfsdk:"username"`
-	Password types.String `tfsdk:"password"`
-	Insecure types.Bool   `tfsdk:"insecure"`
+	Host              types.String `tfsdk:"host"`
+	Username          types.String `tfsdk:"username"`
+	Password          types.String `tfsdk:"password"`
+	Insecure          types.Bool   `tfsdk:"insecure"`
+	CACertificate     types.String `tfsdk:"ca_certificate"`
+	CACertificateFile types.String `tfsdk:"ca_certificate_file"`
 }
 
 func New(version string) func() provider.Provider {
@@ -72,8 +77,22 @@ provisioning, scaling), see the companion ` + "`terraform-provider-sspi`" + ` pr
 				Sensitive: true,
 			},
 			"insecure": schema.BoolAttribute{
-				MarkdownDescription: "When `true`, TLS certificate verification for the SSP cluster is skipped. " +
-					"Defaults to `false`.",
+				MarkdownDescription: "When `true`, TLS certificate verification for the SSP cluster is skipped, " +
+					"which exposes the credentials to man-in-the-middle attacks; a warning is emitted. " +
+					"Prefer `ca_certificate` or `ca_certificate_file`. Cannot be combined with them. " +
+					"May also be set via the `SSP_INSECURE` environment variable. Defaults to `false`.",
+				Optional: true,
+			},
+			"ca_certificate": schema.StringAttribute{
+				MarkdownDescription: "PEM-encoded CA certificate (or the appliance's own self-signed certificate, to " +
+					"pin it) used instead of the system roots to verify the SSP cluster. " +
+					"Conflicts with `ca_certificate_file`.",
+				Optional: true,
+			},
+			"ca_certificate_file": schema.StringAttribute{
+				MarkdownDescription: "Path to a PEM file holding the CA certificate used to verify the SSP cluster. " +
+					"May also be set via the `SSP_CA_CERT_FILE` environment variable. " +
+					"Conflicts with `ca_certificate`.",
 				Optional: true,
 			},
 		},
@@ -109,6 +128,29 @@ func (p *SspProvider) Configure(ctx context.Context, req provider.ConfigureReque
 		runtimeInsecure = true
 	}
 
+	runtimeHost = client.NormalizeHost(runtimeHost)
+	if err := client.ValidateHost(runtimeHost); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("host"), "Insecure SSP host", err.Error())
+		return
+	}
+
+	caPEM, err := resolveCACertificate(data)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid SSP CA certificate", err.Error())
+		return
+	}
+	if len(caPEM) > 0 && runtimeInsecure {
+		resp.Diagnostics.AddError("Conflicting TLS settings",
+			"\"insecure\" cannot be combined with \"ca_certificate\"/\"ca_certificate_file\"; remove one of them.")
+		return
+	}
+	if runtimeInsecure {
+		resp.Diagnostics.AddWarning("TLS certificate verification disabled",
+			"\"insecure\" is true, so the SSP server certificate is not verified and the credentials can be "+
+				"intercepted. Set \"ca_certificate\" or \"ca_certificate_file\" to trust your certificate instead.")
+	}
+
+	clients.RuntimeCACert = caPEM
 	clients.RuntimeHost = runtimeHost
 	clients.RuntimeUsername = runtimeUsername
 	clients.RuntimePassword = runtimePassword
@@ -116,6 +158,30 @@ func (p *SspProvider) Configure(ctx context.Context, req provider.ConfigureReque
 
 	resp.DataSourceData = clients
 	resp.ResourceData = clients
+}
+
+// resolveCACertificate returns the PEM from ca_certificate, ca_certificate_file
+// or SSP_CA_CERT_FILE (in that order of precedence), or nil if none is set.
+func resolveCACertificate(data SspProviderModel) ([]byte, error) {
+	pem := !data.CACertificate.IsNull() && !data.CACertificate.IsUnknown() && data.CACertificate.ValueString() != ""
+	file := os.Getenv("SSP_CA_CERT_FILE")
+	if !data.CACertificateFile.IsNull() && !data.CACertificateFile.IsUnknown() {
+		file = data.CACertificateFile.ValueString()
+	}
+	if pem && !data.CACertificateFile.IsNull() && !data.CACertificateFile.IsUnknown() {
+		return nil, fmt.Errorf("\"ca_certificate\" and \"ca_certificate_file\" are mutually exclusive")
+	}
+	if pem {
+		return []byte(data.CACertificate.ValueString()), nil
+	}
+	if file == "" {
+		return nil, nil
+	}
+	b, err := os.ReadFile(file) //nolint:gosec // operator-supplied path
+	if err != nil {
+		return nil, fmt.Errorf("reading CA certificate file: %w", err)
+	}
+	return b, nil
 }
 
 // TODO(acceptance-test backlog): the following resources have unit test

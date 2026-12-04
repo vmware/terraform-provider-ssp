@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
@@ -37,6 +38,7 @@ type SensorRegistrationTokenResourceModel struct {
 	DisplayName          types.String `tfsdk:"display_name"`
 	Description          types.String `tfsdk:"description"`
 	Passphrase           types.String `tfsdk:"passphrase"`
+	PassphraseVersion    types.Int64  `tfsdk:"passphrase_version"`
 	AllowedInstanceCount types.Int64  `tfsdk:"allowed_instance_count"`
 	Status               types.String `tfsdk:"status"`
 	Expiration           types.Int64  `tfsdk:"expiration"`
@@ -73,11 +75,18 @@ func (r *SensorRegistrationTokenResource) Schema(ctx context.Context, req resour
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"passphrase": schema.StringAttribute{
-				Required:            true,
-				Sensitive:           true,
-				MarkdownDescription: "Passphrase to secure the registration token (minimum 15 characters). Write-only.",
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:          []validator.String{stringvalidator.LengthAtLeast(15)},
+				Required:  true,
+				WriteOnly: true,
+				MarkdownDescription: "Passphrase to secure the registration token (minimum 15 characters). " +
+					"Write-only: never stored in the plan or state (requires Terraform 1.11 or later). " +
+					"Terraform cannot detect a change to a write-only value; change `passphrase_version` " +
+					"to replace the token with a new passphrase.",
+				Validators: []validator.String{stringvalidator.LengthAtLeast(15)},
+			},
+			"passphrase_version": schema.Int64Attribute{
+				Optional:            true,
+				MarkdownDescription: "Arbitrary value that forces replacement of the token when it changes. Bump it whenever `passphrase` is rotated.",
+				PlanModifiers:       []planmodifier.Int64{int64planmodifier.RequiresReplace()},
 			},
 			"allowed_instance_count": schema.Int64Attribute{
 				Optional:            true,
@@ -133,6 +142,12 @@ func (r *SensorRegistrationTokenResource) Create(ctx context.Context, req resour
 		return
 	}
 
+	// Write-only values are null in the plan; read the passphrase from the config.
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("passphrase"), &data.Passphrase)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	payload := &client.SensorRegistrationToken{
 		DisplayName:          data.DisplayName.ValueString(),
 		Description:          data.Description.ValueString(),
@@ -148,6 +163,8 @@ func (r *SensorRegistrationTokenResource) Create(ctx context.Context, req resour
 	}
 
 	mapTokenToState(&result, &data)
+	// Never persist the write-only passphrase.
+	data.Passphrase = types.StringNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -237,5 +254,5 @@ func mapTokenToState(result *client.SensorRegistrationToken, m *SensorRegistrati
 	} else {
 		m.RegistrationManifest = types.StringNull()
 	}
-	// passphrase is write-only; preserve existing state value.
+	// passphrase is write-only and never stored in state.
 }

@@ -123,10 +123,20 @@ Acceptance tests require network access to a live **SSP Platform Cluster**.
 export SSP_HOST="https://vxlan-vm-111-71.nimbus-tb.nimbus.internal"
 export SSP_USERNAME="admin"
 export SSP_PASSWORD="your-ssp-password"
-export SSP_INSECURE="true"
+# Trust the cluster's CA (or its self-signed certificate), PEM encoded:
+export SSP_CA_CERT_FILE="/path/to/ssp-ca.pem"
 ```
 
+To skip TLS verification on a throwaway lab instead, set `SSP_INSECURE="true"`
+and leave `SSP_CA_CERT_FILE` unset (the two cannot be combined). This exposes
+the credentials to man-in-the-middle attacks, so prefer the CA file.
+
 #### Optional Variables
+
+Every `*_ALLOW_*` switch below defaults to **on**, so a plain `TF_ACC=1` run
+takes backups, restores the platform and onboards sites on the target cluster.
+Unset or empty means on; set a switch to anything other than `true` (for
+example `false`) to turn that test off on a cluster where it must not run.
 
 No acceptance test is ever skipped. A test that needs more than the platform
 **fails**, naming the missing variable, when it is not set, so set all of these
@@ -223,7 +233,7 @@ updating a pull request.
 export SSP_HOST="https://<your-testbed>"
 export SSP_USERNAME="admin"
 export SSP_PASSWORD="..."
-export SSP_INSECURE="true"
+export SSP_CA_CERT_FILE="/path/to/ssp-ca.pem"   # or SSP_INSECURE="true" on a lab
 make testacc
 ```
 

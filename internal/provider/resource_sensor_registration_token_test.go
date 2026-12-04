@@ -5,14 +5,34 @@ package provider_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
+
+// testCheckStateHasNoSecrets fails if any secret value appears anywhere in the
+// stored state (any resource, any attribute).
+func testCheckStateHasNoSecrets(secrets ...string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		for _, m := range s.Modules {
+			for addr, rs := range m.Resources {
+				for k, v := range rs.Primary.Attributes {
+					if slices.Contains(secrets, v) {
+						return fmt.Errorf("secret found in state: %s attribute %q", addr, k)
+					}
+				}
+			}
+		}
+		return nil
+	}
+}
 
 // newSensorTokenMockServer simulates POST/GET/DELETE
 // /sensors/registration-tokens. Like the real API it defaults a missing
@@ -79,7 +99,7 @@ func newSensorTokenMockServer(t *testing.T) *httptest.Server {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -106,6 +126,8 @@ func TestUnitSensorRegistrationTokenResource_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr("ssp_sensor_registration_token.test", "description", "d"),
 					resource.TestCheckResourceAttr("ssp_sensor_registration_token.test", "allowed_instance_count", "1"),
 					resource.TestCheckResourceAttr("ssp_sensor_registration_token.test", "status", "AVAILABLE"),
+					resource.TestCheckNoResourceAttr("ssp_sensor_registration_token.test", "passphrase"),
+					testCheckStateHasNoSecrets("Str0ng-Passphrase-123!"),
 				),
 			},
 		},

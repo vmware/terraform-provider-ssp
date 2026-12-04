@@ -153,7 +153,7 @@ func newSiteMockServerFull(t *testing.T, nested bool) (*httptest.Server, *siteMo
 		w.WriteHeader(http.StatusAccepted)
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, m
 }
