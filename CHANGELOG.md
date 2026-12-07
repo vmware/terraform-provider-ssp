@@ -1,8 +1,13 @@
-# Changelog
+# Release History
 
-All notable changes to the `terraform-provider-ssp` project will be documented in this file.
+## v1.0.0
 
-## 1.0.0
+> Release Date: 2026-12-17
 
-NOTES:
-* `resource/ssp_site`: The NSX Manager credentials in `site_connection_info` (`username`, `password`) are stored in the Terraform state file in **plaintext**. They are marked `Sensitive`, which only hides them from CLI and plan output. They are neither encrypted nor write-only. They are kept because offboarding (`DELETE /ssp/sites`) and reconnect need the credentials again, and Terraform passes only the saved state to a delete.
+Initial release of the Terraform Provider for VMware Security Services Platform (SSP).
+
+* Read the provider [documentation][provider-documentation].
+* Join the community [discussions][provider-discussions].
+
+[provider-discussions]: https://github.com/vmware/terraform-provider-ssp/discussions
+[provider-documentation]: https://registry.terraform.io/providers/vmware/ssp/latest/docs
