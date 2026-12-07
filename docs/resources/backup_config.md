@@ -28,14 +28,20 @@ Corresponds to `GET/PUT /ssp/backup/config`.
 
 ### Required
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `backup_location` (String) Directory on the backup server where backup bundles are stored. Must not end in a trailing slash (rejected at plan time) — the API strips one if present, which would otherwise cause a permanent post-apply diff.
-- `passphrase` (String, Sensitive) Passphrase to encrypt backup bundles (12–255 chars). Write-only. Marked optional in `apis/ssp_public_apis.yaml`'s `BackupConfig` schema, but the live `PUT /ssp/backup/config` API rejects requests with an empty passphrase (`"Passphrase can not be empty."`) — required here to match observed live behavior.
-- `password` (String, Sensitive) Password for SSH authentication to the backup server (6–255 chars). Write-only.
+- `passphrase` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Passphrase to encrypt backup bundles (12–255 chars). Write-only. Marked optional in `apis/ssp_public_apis.yaml`'s `BackupConfig` schema, but the live `PUT /ssp/backup/config` API rejects requests with an empty passphrase (`"Passphrase can not be empty."`) — required here to match observed live behavior.
+- `password` (String, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Password for SSH authentication to the backup server (6–255 chars). Write-only.
 - `port` (Number) TCP port for the SFTP connection (1–65535).
 - `protocol` (String) File transfer protocol. Currently only `SFTP` is supported.
 - `server_address` (String) FQDN or IP address of the SFTP backup server (max 255 chars).
 - `ssh_public_key` (String) SSH public key of the backup server for host verification.
 - `username` (String) SSH username for the backup server (3–30 chars).
+
+### Optional
+
+- `credentials_version` (Number) Arbitrary value that triggers an update when it changes. Terraform cannot detect a change to the write-only `password` and `passphrase` (never stored in the plan or state; requires Terraform 1.11 or later), so bump this whenever it is rotated.
 
 ### Read-Only
 

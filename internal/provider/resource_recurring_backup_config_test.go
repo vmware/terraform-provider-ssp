@@ -62,7 +62,7 @@ func newRecurringBackupConfigMockServer(t *testing.T) *httptest.Server {
 		_ = json.NewEncoder(w).Encode(m.body)
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }

@@ -76,7 +76,7 @@ func newFeatureMockServer(t *testing.T) (*httptest.Server, *featureMockAPI) {
 		})
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, m
 }

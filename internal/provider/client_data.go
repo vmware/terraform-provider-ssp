@@ -18,6 +18,7 @@ type ClientData struct {
 	RuntimeUsername string
 	RuntimePassword string
 	RuntimeInsecure bool
+	RuntimeCACert   []byte
 
 	runtimeClient *client.Client
 	mu            sync.Mutex
@@ -53,7 +54,15 @@ func (c *ClientData) GetSSPClient() (*client.Client, error) {
 		return nil, nil
 	}
 
-	c.runtimeClient = client.NewClient(host, username, password, c.RuntimeInsecure)
+	host = client.NormalizeHost(host)
+	if err := client.ValidateHost(host); err != nil {
+		return nil, err
+	}
+	rc, err := client.NewClientWithCA(host, username, password, c.RuntimeInsecure, c.RuntimeCACert)
+	if err != nil {
+		return nil, err
+	}
+	c.runtimeClient = rc
 	return c.runtimeClient, nil
 }
 

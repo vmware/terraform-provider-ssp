@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
@@ -32,15 +33,16 @@ type BackupConfigResource struct {
 
 // BackupConfigResourceModel is the Terraform state model for backup configuration.
 type BackupConfigResourceModel struct {
-	ID             types.String `tfsdk:"id"`
-	ServerAddress  types.String `tfsdk:"server_address"`
-	Protocol       types.String `tfsdk:"protocol"`
-	Port           types.Int64  `tfsdk:"port"`
-	Username       types.String `tfsdk:"username"`
-	SSHPublicKey   types.String `tfsdk:"ssh_public_key"`
-	BackupLocation types.String `tfsdk:"backup_location"`
-	Password       types.String `tfsdk:"password"`
-	Passphrase     types.String `tfsdk:"passphrase"`
+	ID                 types.String `tfsdk:"id"`
+	ServerAddress      types.String `tfsdk:"server_address"`
+	Protocol           types.String `tfsdk:"protocol"`
+	Port               types.Int64  `tfsdk:"port"`
+	Username           types.String `tfsdk:"username"`
+	SSHPublicKey       types.String `tfsdk:"ssh_public_key"`
+	BackupLocation     types.String `tfsdk:"backup_location"`
+	Password           types.String `tfsdk:"password"`
+	Passphrase         types.String `tfsdk:"passphrase"`
+	CredentialsVersion types.Int64  `tfsdk:"credentials_version"`
 }
 
 func (r *BackupConfigResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -92,15 +94,20 @@ func (r *BackupConfigResource) Schema(ctx context.Context, req resource.SchemaRe
 					"which would otherwise cause a permanent post-apply diff.",
 				Validators: []validator.String{noTrailingSlash()},
 			},
+			"credentials_version": schema.Int64Attribute{
+				MarkdownDescription: "Arbitrary value that triggers an update when it changes. Terraform cannot detect a change to " +
+					"the write-only `password` and `passphrase` (never stored in the plan or state; requires Terraform 1.11 or later), so bump this whenever it is rotated.",
+				Optional: true,
+			},
 			"password": schema.StringAttribute{
 				Required:            true,
-				Sensitive:           true,
+				WriteOnly:           true,
 				MarkdownDescription: "Password for SSH authentication to the backup server (6–255 chars). Write-only.",
 				Validators:          []validator.String{stringvalidator.LengthBetween(6, 255)},
 			},
 			"passphrase": schema.StringAttribute{
 				Required:  true,
-				Sensitive: true,
+				WriteOnly: true,
 				MarkdownDescription: "Passphrase to encrypt backup bundles (12–255 chars). Write-only. " +
 					"Marked optional in `apis/ssp_public_apis.yaml`'s `BackupConfig` schema, but the live " +
 					"`PUT /ssp/backup/config` API rejects requests with an empty passphrase " +
@@ -130,6 +137,13 @@ func (r *BackupConfigResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
+	// Write-only values are null in the plan; read them from the config.
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("password"), &data.Password)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("passphrase"), &data.Passphrase)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	payload := buildSspBackupConfigPayload(&data)
 
 	// Fetch the current revision (if a backup config already exists) so this PUT
@@ -153,6 +167,9 @@ func (r *BackupConfigResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	mapSspBackupConfigToState(&result, &data)
+	// Never persist write-only secrets.
+	data.Password = types.StringNull()
+	data.Passphrase = types.StringNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -185,6 +202,13 @@ func (r *BackupConfigResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
+	// Write-only values are null in the plan; read them from the config.
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("password"), &data.Password)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("passphrase"), &data.Passphrase)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	var current client.BackupConfig
 	if _, err := r.client.Get(ctx, "/ssp/backup/config", &current); err != nil {
 		resp.Diagnostics.AddError("Error reading current backup config", err.Error())
@@ -201,6 +225,9 @@ func (r *BackupConfigResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	mapSspBackupConfigToState(&result, &data)
+	// Never persist write-only secrets.
+	data.Password = types.StringNull()
+	data.Passphrase = types.StringNull()
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 

@@ -43,7 +43,7 @@ func newBackupMockServer(t *testing.T) *httptest.Server {
 		})
 	})
 
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -98,7 +98,7 @@ func TestUnitBackupResource_APIErrorSurfaced(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error_code":972051,"error_message":"Registered NSX manager site is not in Ready state.","module_name":"cluster-api"}`))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	resource.UnitTest(t, resource.TestCase{
@@ -133,7 +133,7 @@ func TestUnitBackupResource_RemovedWhenRecordPurged(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "backup-1", "status": "SUCCESS", "backup_type": "FULL_BACKUP", "progress": 100})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	resource.UnitTest(t, resource.TestCase{

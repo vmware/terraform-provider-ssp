@@ -13,10 +13,10 @@ terraform {
 }
 
 provider "ssp" {
-  host     = "https://ssp-cluster.corp.local"
-  username = "admin"
-  password = var.ssp_password
-  insecure = true
+  host                = "ssp-cluster.example.com"
+  username            = "admin"
+  password            = var.ssp_password
+  ca_certificate_file = "/path/to/ssp-ca.pem"
 }
 
 resource "ssp_site" "nsx_site" {
@@ -27,7 +27,7 @@ resource "ssp_site" "nsx_site" {
 
   site_connection_info = {
     connection_type = "DYNAMIC"
-    hostname        = "nsx01.corp.local"
+    hostname        = "nsx01.example.com"
     username        = "admin"
     password        = var.nsx_password
     certificate     = var.nsx_ca_cert
@@ -52,7 +52,7 @@ resource "ssp_cloud_connector_config" "cloud_connector" {
 }
 
 resource "ssp_backup_config" "sftp_target" {
-  server_address  = "backup.corp.local"
+  server_address  = "backup.example.com"
   protocol        = "SFTP"
   port            = 22
   username        = "sftpuser"

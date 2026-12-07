@@ -49,7 +49,7 @@ func TestWaitForFeatureDeployment_MultiIteration(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(FeatureDeploymentStatus{Feature: "NDR", OverallStatus: status})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -80,7 +80,7 @@ func TestWaitForSiteReady_MultiIteration(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(Site{ID: "site-1", CurrentState: state})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -116,7 +116,7 @@ func TestWaitForSiteReady_WaitsPastHealthyConnection(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(siteWithReadiness(readiness, "HEALTHY"))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	if err := newTestClient(srv.URL).WaitForSiteReady(context.Background(), "site-1"); err != nil {
@@ -136,7 +136,7 @@ func TestWaitForSiteReady_FailsOnNestedNotReady(t *testing.T) {
 	mux.HandleFunc("GET /ssp/sites/site-1", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(siteWithReadiness("NOT_READY", "HEALTHY"))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	err := newTestClient(srv.URL).WaitForSiteReady(context.Background(), "site-1")
@@ -157,7 +157,7 @@ func TestWaitForSiteReady_TransientNotReady(t *testing.T) {
 		n := min(int(calls.Add(1)), len(readiness))
 		_ = json.NewEncoder(w).Encode(siteWithReadiness(readiness[n-1], "UNKNOWN"))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	if err := newTestClient(srv.URL).WaitForSiteReady(context.Background(), "site-1"); err != nil {
@@ -187,7 +187,7 @@ func TestWaitForSitePrechecks_PassesWhileNotReady(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(sitePrechecks(state))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	if err := newTestClient(srv.URL).WaitForSitePrechecks(context.Background(), "site-1"); err != nil {
@@ -209,7 +209,7 @@ func TestWaitForSitePrechecks_Failed(t *testing.T) {
 			SitePrecheckRun{Name: "SiteRegistrationPrecheck", Status: "FAILED", Message: "site is registered to another SSP"},
 		))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	err := newTestClient(srv.URL).WaitForSitePrechecks(context.Background(), "site-1")
@@ -228,7 +228,7 @@ func TestWaitForSiteReady_HealthyWithoutReadiness(t *testing.T) {
 	mux.HandleFunc("GET /ssp/sites/site-1", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(siteWithReadiness("", "HEALTHY"))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	if err := newTestClient(srv.URL).WaitForSiteReady(context.Background(), "site-1"); err != nil {
@@ -251,7 +251,7 @@ func TestWaitForBackupComplete_MultiIteration(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(BackupStatus{ID: "backup-1", Status: status})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -276,7 +276,7 @@ func TestWaitForBackupComplete_Failure(t *testing.T) {
 	mux.HandleFunc("GET /ssp/backup/status/backup-2", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(BackupStatus{ID: "backup-2", Status: "FAILED"})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -300,7 +300,7 @@ func TestWaitForRestoreComplete_MultiIteration(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(RestoreStatus{ID: "restore-1", Status: status})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -331,7 +331,7 @@ func TestWaitForUpgradeStatus_MultiIteration(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(UpgradeStatus{OverallStatus: status, CurrentVersion: "5.1.0", TargetVersion: "5.2.0"})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -357,7 +357,7 @@ func TestWaitForBackupComplete_Timeout(t *testing.T) {
 	mux.HandleFunc("GET /ssp/backup/status/backup-3", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(BackupStatus{ID: "backup-3", Status: "IN_PROGRESS"})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -393,7 +393,7 @@ func TestWaitForSSPAPIReady_MultiIteration(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(ClusterStatus{ClusterID: "cluster-1", Health: "HEALTHY"})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -415,7 +415,7 @@ func TestWaitForSSPAPIReady_Timeout(t *testing.T) {
 	mux.HandleFunc("GET /ssp/cluster/monitor/platform/status", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -434,7 +434,7 @@ func TestWaitForSSPAPIReady_TimeoutReportsLastError(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"error_message":"platform starting"}`))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	err := newTestClient(srv.URL).WaitForSSPAPIReady(context.Background(), 50*time.Millisecond)
@@ -454,7 +454,7 @@ func TestWaitForSSPAPIReady_UnauthorizedFailsFast(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = w.Write([]byte(`{"error_code":401,"error_message":"Unauthorized Access"}`))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	err := newTestClient(srv.URL).WaitForSSPAPIReady(context.Background(), time.Minute)
@@ -493,7 +493,7 @@ func TestWaitForFeaturePrechecks_MultiIteration(t *testing.T) {
 			PrecheckResults: PrecheckResults{OverallStatus: status},
 		})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -524,7 +524,7 @@ func TestWaitForSiteDeleted_MultiIteration(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNotFound)
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	c := newTestClient(srv.URL)
@@ -557,7 +557,7 @@ func TestWaitForSiteDeleted_OffboardPrecheckFailed(t *testing.T) {
 			},
 		}})
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	c := newTestClient(srv.URL)
 
@@ -619,7 +619,7 @@ func TestWaitForUpgradePrechecks_WaitsPastNotStarted(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(body)
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	status, err := newTestClient(srv.URL).WaitForUpgradePrechecks(context.Background(), 0)
@@ -651,7 +651,7 @@ func TestWaitForUpgradePrechecks_IgnoresPreviousRun(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(body)
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	status, err := newTestClient(srv.URL).WaitForUpgradePrechecks(context.Background(), 100)
@@ -675,7 +675,7 @@ func TestWaitForUpgradePrechecks_Timeout(t *testing.T) {
 	mux.HandleFunc("GET /ssp/upgrade/status", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(preChecksBody("IN_PROGRESS", 0))
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
 	if _, err := newTestClient(srv.URL).WaitForUpgradePrechecks(context.Background(), 0); err == nil ||
@@ -708,7 +708,7 @@ func TestWaitForFeatureAction_IgnoresStaleStatus(t *testing.T) {
 				}
 				_ = json.NewEncoder(w).Encode(FeatureDeploymentStatus{OverallStatus: tc.seq[i]})
 			})
-			srv := httptest.NewServer(mux)
+			srv := httptest.NewTLSServer(mux)
 			t.Cleanup(srv.Close)
 
 			st, err := newTestClient(srv.URL).WaitForFeatureAction(context.Background(), "UPGRADE_COORDINATOR", tc.action)
@@ -766,7 +766,7 @@ func TestWaitForFeatureAction_UndeployCompletedWithStalePrecheckStatus(t *testin
 				}
 				_ = json.NewEncoder(w).Encode(tc.seq[i])
 			})
-			srv := httptest.NewServer(mux)
+			srv := httptest.NewTLSServer(mux)
 			t.Cleanup(srv.Close)
 
 			if _, err := newTestClient(srv.URL).WaitForFeatureAction(context.Background(), "INTELLIGENCE", tc.action); err != nil {
@@ -802,7 +802,7 @@ func TestWaitForUpgradeAPI_WaitsForGateway(t *testing.T) {
 			_, _ = w.Write([]byte(`{"overall_status":"NOT_STARTED"}`))
 		}
 	})
-	srv := httptest.NewServer(mux)
+	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 	if err := newTestClient(srv.URL).WaitForUpgradeAPI(context.Background()); err != nil {
 		t.Fatalf("unexpected error: %s", err)
@@ -811,7 +811,7 @@ func TestWaitForUpgradeAPI_WaitsForGateway(t *testing.T) {
 		t.Fatalf("expected 3 calls, got %d", got)
 	}
 
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	bad := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "nope", http.StatusForbidden)
 	}))
 	t.Cleanup(bad.Close)
