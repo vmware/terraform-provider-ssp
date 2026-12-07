@@ -10,8 +10,9 @@ description: |-
   the prechecks and never onboards the site, so the provider waits for the prechecks to
   finish instead and fails if any of them failed.
   Credentials in site_connection_info are one-time use — SSP never stores or
-  returns them. They are kept in Terraform state (encrypted) so that reconnect and
-  offboard operations can use them.
+  returns them. They are stored in Terraform state in plaintext (marked sensitive,
+  which only hides them from CLI output) so that reconnect and offboard operations can
+  use them.
   To adopt an existing site: terraform import ssp_site.this <site-id>.
   Corresponds to POST/GET/PUT/DELETE /ssp/sites.
 ---
@@ -27,8 +28,9 @@ the prechecks and never onboards the site, so the provider waits for the prechec
 finish instead and fails if any of them failed.
 
 Credentials in `site_connection_info` are **one-time use** — SSP never stores or
-returns them. They are kept in Terraform state (encrypted) so that reconnect and
-offboard operations can use them.
+returns them. They are stored in Terraform state in **plaintext** (marked sensitive,
+which only hides them from CLI output) so that reconnect and offboard operations can
+use them.
 
 To adopt an existing site: `terraform import ssp_site.this <site-id>`.
 

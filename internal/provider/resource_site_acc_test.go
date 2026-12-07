@@ -99,6 +99,10 @@ func testAccOffboardSite(id string) error {
 	c := testAccClient()
 	path := "/ssp/sites/" + id + "?force=true"
 
+	if err := testAccFullBackupBeforeOffboard(); err != nil {
+		return err
+	}
+
 	var before client.Site
 	_, _ = c.Get(ctx, "/ssp/sites/"+id, &before)
 	since := client.LatestSitePrecheckTime(&before)
@@ -112,6 +116,46 @@ func testAccOffboardSite(id string) error {
 		return fmt.Errorf("offboard site %s: %w", id, err)
 	}
 	return c.WaitForSiteDeleted(ctx, id, since)
+}
+
+// testAccFullBackupBeforeOffboard takes a full backup and waits for it to
+// finish. The platform needs a full backup before it can offboard a site:
+// without one the offboarding never completes and the wait for the site to be
+// deleted runs into its timeout. It needs the backup server that
+// ssp_backup_config sets up, and waits first for any bundle upload or backup that
+// is already running, because the platform allows one of them at a time.
+func testAccFullBackupBeforeOffboard() error {
+	if err := testAccWaitBundleIdle(testAccWorkflowIdleTimeout); err != nil {
+		return fmt.Errorf("before the full backup: %w", err)
+	}
+	if err := testAccWaitBackupIdle(testAccWorkflowIdleTimeout); err != nil {
+		return fmt.Errorf("before the full backup: %w", err)
+	}
+
+	status, body, err := testAccDoAPI(http.MethodGet, "/ssp/backup/config", nil)
+	if err != nil || status != http.StatusOK || !regexp.MustCompile(`"server_address"\s*:\s*"[^"]+"`).Match(body) {
+		return fmt.Errorf("a full backup is needed before a site is offboarded, and no backup server is configured on the platform (see ssp_backup_config)")
+	}
+
+	ctx := context.Background()
+	c := testAccClient()
+	var resp client.AsyncApiResponse
+	req := client.BackupRequest{
+		BackupType: "FULL_BACKUP",
+		Action:     "BACKUP",
+		Name:       fmt.Sprintf("tf-acc-offboard-%d", time.Now().Unix()),
+	}
+	if _, err := c.Post(ctx, "/ssp/backup", req, &resp); err != nil {
+		return fmt.Errorf("start the full backup before offboarding: %w", err)
+	}
+	if resp.ID == "" {
+		return fmt.Errorf("start the full backup before offboarding: the API returned an empty id")
+	}
+	if _, err := c.WaitForBackupComplete(ctx, resp.ID); err != nil {
+		return fmt.Errorf("full backup before offboarding: %w", err)
+	}
+	log.Printf("full backup %s finished; the site can be offboarded", resp.ID)
+	return nil
 }
 
 // testAccOnboardSite onboards the NSX Manager under name and waits until the
@@ -271,6 +315,9 @@ func testAccSiteResource(t *testing.T) {
 			// Import. The credentials are never returned by the API and force is not
 			// part of the site, so they are left out of the comparison.
 			{
+				// The platform offboards a site only after a full backup, and the
+				// destroy that follows this step offboards the site.
+				PreConfig:               func() { testAccRequireNoError(t, testAccFullBackupBeforeOffboard()) },
 				ResourceName:            testAccSiteName,
 				ImportState:             true,
 				ImportStateVerify:       true,
@@ -375,7 +422,9 @@ func testAccSiteResource_Prepare(t *testing.T) {
 		CheckDestroy:             testAccCheckSiteDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccSiteConfigRaw("NSX_MANAGER", "PREPARE", testAccSiteConnection(os.Getenv("NSX_CERTIFICATE"))),
+				// Destroy offboards the site, which needs a full backup first.
+				PreConfig: func() { testAccRequireNoError(t, testAccFullBackupBeforeOffboard()) },
+				Config:    testAccSiteConfigRaw("NSX_MANAGER", "PREPARE", testAccSiteConnection(os.Getenv("NSX_CERTIFICATE"))),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet(testAccSiteName, "id"),
 					resource.TestCheckResourceAttr(testAccSiteName, "desired_state", "PREPARE"),
@@ -439,4 +488,11 @@ func testAccSitesDataSourceConfig() string {
 	return `
 data "ssp_sites" "test" {}
 `
+}
+
+func testAccRequireNoError(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
 }

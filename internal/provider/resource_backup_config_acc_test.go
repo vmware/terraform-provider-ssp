@@ -17,9 +17,11 @@ import (
 const testAccBackupConfigName = "ssp_backup_config.test"
 
 // testAccBackupFields are the arguments of ssp_backup_config as HCL literals, so
-// a test can break one of them. Port is an HCL number literal.
+// a test can break one of them. Port and Version are HCL number literals. Version
+// is credentials_version and is left out when empty. It is the only way to make a
+// change to the write-only password or passphrase visible to Terraform.
 type testAccBackupFields struct {
-	Server, Protocol, Username, Password, Location, Passphrase, Key, Port string
+	Server, Protocol, Username, Password, Location, Passphrase, Key, Port, Version string
 }
 
 // testAccBackupSettings reads the SFTP backup server from the environment, and
@@ -48,6 +50,10 @@ func testAccBackupSettings(t *testing.T) testAccBackupFields {
 }
 
 func (f testAccBackupFields) hcl() string {
+	version := ""
+	if f.Version != "" {
+		version = "credentials_version = " + f.Version
+	}
 	return fmt.Sprintf(`
 resource "ssp_backup_config" "test" {
   server_address  = %q
@@ -58,8 +64,9 @@ resource "ssp_backup_config" "test" {
   backup_location = %q
   passphrase      = %q
   ssh_public_key  = %q
+  %s
 }
-`, f.Server, f.Protocol, f.Port, f.Username, f.Password, f.Location, f.Passphrase, f.Key)
+`, f.Server, f.Protocol, f.Port, f.Username, f.Password, f.Location, f.Passphrase, f.Key, version)
 }
 
 func testAccCheckBackupConfig(f testAccBackupFields) resource.TestCheckFunc {
@@ -88,8 +95,13 @@ func testAccBackupConfigResource(t *testing.T) {
 	base := testAccBackupSettings(t)
 	moved := base
 	moved.Location = testAccBackupAltLocation()
+	// The passphrase is write-only, so Terraform cannot see it change: rotating it
+	// only shows up as an update when credentials_version changes with it.
 	rotated := base
 	rotated.Passphrase = base.Passphrase + "-rotated"
+	rotated.Version = "1"
+	restored := base
+	restored.Version = "2"
 
 	update := resource.ConfigPlanChecks{
 		PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(testAccBackupConfigName, plancheck.ResourceActionUpdate)},
@@ -104,16 +116,16 @@ func testAccBackupConfigResource(t *testing.T) {
 			{Config: moved.hcl(), ConfigPlanChecks: update, Check: testAccCheckBackupConfig(moved)},
 			{Config: moved.hcl(), PlanOnly: true},
 			{Config: rotated.hcl(), ConfigPlanChecks: update, Check: testAccCheckBackupConfig(rotated)},
-			{Config: base.hcl(), ConfigPlanChecks: update, Check: testAccCheckBackupConfig(base)},
-			{Config: base.hcl(), PlanOnly: true},
+			{Config: restored.hcl(), ConfigPlanChecks: update, Check: testAccCheckBackupConfig(restored)},
+			{Config: restored.hcl(), PlanOnly: true},
 			{
 				ResourceName:      testAccBackupConfigName,
 				ImportState:       true,
 				ImportStateId:     "singleton",
 				ImportStateVerify: true,
 				// The password and passphrase are write-only, and the platform does not
-				// return the host key.
-				ImportStateVerifyIgnore: []string{"password", "passphrase", "ssh_public_key"},
+				// return the host key or credentials_version.
+				ImportStateVerifyIgnore: []string{"password", "passphrase", "ssh_public_key", "credentials_version"},
 			},
 			// Destroy is intentionally not tested: the API has no DELETE, so Delete only
 			// removes the resource from state and the configuration stays on the platform.
