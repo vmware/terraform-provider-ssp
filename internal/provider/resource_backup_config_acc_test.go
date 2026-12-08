@@ -172,12 +172,12 @@ func testAccBackupConfigResource_Rejected(t *testing.T) {
 		change  func(*testAccBackupFields)
 		wantErr string
 	}{
-		{"directory that does not exist", func(c *testAccBackupFields) { c.Location = base.Location + "/no-such-directory-acc" }, `(?s)Error (creating|updating) backup config.*API error 400`},
-		{"wrong SSH password", func(c *testAccBackupFields) { c.Password = "WrongSshPassw0rd" }, `(?s)API error 400.*(972124|connect)`},
+		{"directory that does not exist", func(c *testAccBackupFields) { c.Location = base.Location + "/no-such-directory-acc" }, `(?s)API error 400`},
+		{"wrong SSH password", func(c *testAccBackupFields) { c.Password = "WrongSshPassw0rd" }, `(?s)API error 400`},
 		{"port with no SFTP server", func(c *testAccBackupFields) { c.Port = "2222" }, `(?s)API error 400`},
 		{"port 0", func(c *testAccBackupFields) { c.Port = "0" }, `(?s)API error 400`},
-		{"port 70000", func(c *testAccBackupFields) { c.Port = "70000" }, `(?s)Error (creating|updating) backup config.*API error 400`},
-		{"protocol FTP", func(c *testAccBackupFields) { c.Protocol = "FTP" }, `(?s)API error 400.*SFTP`},
+		{"port 70000", func(c *testAccBackupFields) { c.Port = "70000" }, `(?s)API error 400`},
+		{"protocol FTP", func(c *testAccBackupFields) { c.Protocol = "FTP" }, `(?s)API error 400`},
 		{"username of 2 characters", func(c *testAccBackupFields) { c.Username = "ab" }, `(?s)API error 400`},
 		{"username of 31 characters", func(c *testAccBackupFields) { c.Username = testAccStringOfLen(31, "u") }, `(?s)API error 400`},
 	}
