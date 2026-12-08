@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,8 +146,20 @@ func testAccFullBackupBeforeOffboard() error {
 		Action:     "BACKUP",
 		Name:       fmt.Sprintf("tf-acc-offboard-%d", time.Now().Unix()),
 	}
-	if _, err := c.Post(ctx, "/ssp/backup", req, &resp); err != nil {
-		return fmt.Errorf("start the full backup before offboarding: %w", err)
+	// Right after a site is onboarded the platform reports that its health is not
+	// stable (error 972056) for a while and refuses to start a backup. Try again
+	// until it settles.
+	deadline := time.Now().Add(testAccWorkflowIdleTimeout)
+	for {
+		_, err := c.Post(ctx, "/ssp/backup", req, &resp)
+		if err == nil {
+			break
+		}
+		if !strings.Contains(err.Error(), "972056") || time.Now().After(deadline) {
+			return fmt.Errorf("start the full backup before offboarding: %w", err)
+		}
+		log.Printf("the platform health is not stable yet; trying the full backup again in 30s")
+		time.Sleep(30 * time.Second)
 	}
 	if resp.ID == "" {
 		return fmt.Errorf("start the full backup before offboarding: the API returned an empty id")
