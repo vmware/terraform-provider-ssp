@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -247,10 +248,8 @@ func testAccBundleUploadActive(body []byte) bool {
 				}
 			}
 		case []any:
-			for _, child := range x {
-				if walk(child) {
-					return true
-				}
+			if slices.ContainsFunc(x, walk) {
+				return true
 			}
 		}
 		return false
