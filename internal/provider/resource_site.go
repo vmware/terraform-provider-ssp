@@ -44,7 +44,8 @@ type SiteResourceModel struct {
 	ConnectionStatus types.String `tfsdk:"connection_status"`
 	NsxVersion       types.String `tfsdk:"nsx_version"`
 	NsxClusterID     types.String `tfsdk:"nsx_cluster_id"`
-	// site_connection_info holds write-only credentials; stored sensitive in state.
+	// site_connection_info holds credentials the API never returns; they are kept
+	// in state (plaintext, marked sensitive) because reconnect/offboard need them.
 	SiteConnectionInfo types.Object `tfsdk:"site_connection_info"`
 }
 
@@ -127,7 +128,7 @@ func (r *SiteResource) Schema(ctx context.Context, req resource.SchemaRequest, r
 			},
 			"site_connection_info": schema.SingleNestedAttribute{
 				Required:            true,
-				MarkdownDescription: "Connection details for the site. Credentials are write-only (never returned by the API).",
+				MarkdownDescription: "Connection details for the site. Credentials are never returned by the API. They are stored in Terraform state in plaintext (marked sensitive) because reconnect and offboard need them.",
 				Sensitive:           true,
 				PlanModifiers:       []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 				Attributes: map[string]schema.Attribute{
@@ -393,7 +394,7 @@ func (r *SiteResource) ImportState(ctx context.Context, req resource.ImportState
 	}
 	data.Force = types.BoolValue(false)
 
-	// Credentials (username/password/certificate) are write-only and never echoed
+	// Credentials (username/password/certificate) are never returned by the API (never echoed)
 	// back by the API, so those are populated with empty placeholders -- the user
 	// must supply real values after import. connection_type and hostname/
 	// host_addresses, however, ARE returned by the API when present, so use the

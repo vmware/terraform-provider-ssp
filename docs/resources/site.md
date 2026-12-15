@@ -44,7 +44,7 @@ Corresponds to `POST/GET/PUT/DELETE /ssp/sites`.
 ### Required
 
 - `desired_state` (String) Desired onboarding state: `ONBOARD` (full onboard), `PREPARE` (prechecks only), or `OFFBOARD`. The platform accepts only `ONBOARD` when updating an existing site (reconnect); `PREPARE` and `OFFBOARD` are rejected with error 200006.
-- `site_connection_info` (Attributes, Sensitive) Connection details for the site. Credentials are write-only (never returned by the API). (see [below for nested schema](#nestedatt--site_connection_info))
+- `site_connection_info` (Attributes, Sensitive) Connection details for the site. Credentials are never returned by the API. They are stored in Terraform state in plaintext (marked sensitive) because reconnect and offboard need them. (see [below for nested schema](#nestedatt--site_connection_info))
 - `site_name` (String) Name of the site. For NSX_MANAGER sites this must match the name configured on NSX and is immutable after creation.
 - `site_type` (String) Site type: `NSX_MANAGER`, `AVI`, or `SSP`. Only `NSX_MANAGER` can be onboarded to SSP; `AVI` and `SSP` require License Hub.
 
